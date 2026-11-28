@@ -8,7 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { verifyReturningUser } from "@/lib/session-resume";
 
 /** Public sign-in surfaces share one verified recovery check, not a competing auth listener. */
-export function SessionResume({ children }: { children: ReactNode }) {
+/** `next` is an already-validated local path to return to instead of the workspace. */
+export function SessionResume({ children, next }: { children: ReactNode; next?: string }) {
   const navigate = useNavigate();
   const session = useQuery({
     queryKey: ["auth", "returning-user"],
@@ -21,8 +22,10 @@ export function SessionResume({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (session.data && !session.isError && !session.isFetching)
-      void navigate({ to: "/app", replace: true });
-  }, [session.data, session.isError, session.isFetching, navigate]);
+      void (next
+        ? navigate({ href: next, replace: true })
+        : navigate({ to: "/app", replace: true }));
+  }, [session.data, session.isError, session.isFetching, navigate, next]);
 
   if (session.isPending || (session.data && !session.isError)) {
     return (

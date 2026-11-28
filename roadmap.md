@@ -26,3 +26,4 @@ Not yet tried with real keys: Auto/live AI replies, a full meeting with report, 
 - [x] Agents switch by themselves to another connected AI account when their own fails, with a notice in the chat (tested with stand-in accounts, not real provider outages)
 - [x] Ban Agent: built-in agent that creates a team of focused agents with skills on request, plus a skills field on every agent
 - [x] Auto choice in the agent AI account list (agent uses whichever account works)
+- [x] MCP server for outside assistants (Antigravity): list_agents and create_task behind sign-in, approval page, plus list_tasks/add_task for browser agents on the task screen (endpoint refuses unsigned calls; a full connect from Antigravity not tried — needs publishing)

@@ -6,6 +6,7 @@ import { lovable } from "@/integrations/lovable/index";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { SessionResume } from "@/components/somban/SessionResume";
+import { oauthReturnPath } from "@/lib/oauth-return-path";
 import { completeGoogleLogin, verifyReturningUser } from "@/lib/session-resume";
 
 export const Route = createFileRoute("/auth")({
@@ -19,10 +20,15 @@ export const Route = createFileRoute("/auth")({
       { property: "og:description", content: "ចូល Somban ដោយ account Google របស់អ្នក។" },
     ],
   }),
+  // `next` brings a person back to a pending "connect an app" request after signing in.
+  validateSearch: (s: Record<string, unknown>): { next?: string } => {
+    const next = oauthReturnPath(s["next"]);
+    return next === "/" ? {} : { next };
+  },
   component: AuthPage,
 });
 
-export function GoogleButton() {
+export function GoogleButton({ next }: { next?: string }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
 
@@ -30,10 +36,18 @@ export function GoogleButton() {
     setBusy(true);
     try {
       const result = await completeGoogleLogin(
-        () => lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin }),
+        () =>
+          lovable.auth.signInWithOAuth("google", {
+            redirect_uri: next
+              ? new URL(next, window.location.origin).href
+              : window.location.origin,
+          }),
         () => verifyReturningUser(() => supabase.auth.getUser()),
       );
-      if (result === "authenticated") await navigate({ to: "/app", replace: true });
+      if (result === "authenticated")
+        await (next
+          ? navigate({ href: next, replace: true })
+          : navigate({ to: "/app", replace: true }));
     } catch {
       toast.error("ចូលដោយ Google មិនបានទេ។ សូមព្យាយាមម្តងទៀត។");
     } finally {
@@ -74,6 +88,7 @@ export function GoogleButton() {
 }
 
 function AuthPage() {
+  const { next } = Route.useSearch();
   return (
     <div className="flex min-h-screen items-center justify-center bg-sunken px-4">
       <div className="w-full max-w-sm rounded-lg border bg-panel p-6">
@@ -82,8 +97,8 @@ function AuthPage() {
         <p className="mt-1.5 mb-5 text-sm text-muted-foreground">
           Chat, task និងការប្រជុំរបស់អ្នក រក្សាទុកក្នុង account របស់អ្នក។
         </p>
-        <SessionResume>
-          <GoogleButton />
+        <SessionResume {...(next ? { next } : {})}>
+          <GoogleButton {...(next ? { next } : {})} />
         </SessionResume>
       </div>
     </div>

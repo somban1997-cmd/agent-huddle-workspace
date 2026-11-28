@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Circle, Play, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { useWebMCP } from "use-webmcp-tool";
 
 import { supabase } from "@/integrations/supabase/client";
 import { AUTO_MODEL } from "@/lib/model-selection";
+import { runWebMCPTool } from "@/lib/webmcp-telemetry";
 
 import { Approval } from "./ChatPane";
 import {
@@ -31,7 +33,8 @@ const STATUS: Record<string, [string, string]> = {
 
 export function TasksView() {
   const qc = useQueryClient();
-  const tasks = useTasks().data ?? [];
+  const tasksQuery = useTasks();
+  const tasks = tasksQuery.data ?? [];
   const agents = useAgents().data ?? [];
   const chats = useChats().data ?? [];
   const [title, setTitle] = useState("");
@@ -39,14 +42,64 @@ export function TasksView() {
   const rest = tasks.filter((t) => t.status !== "needs_approval");
   const refresh = () => qc.invalidateQueries({ queryKey: ["tasks"] });
 
+  /** One way to add a task, shared by the form and the browser-agent tool. */
+  const adding = useRef(false);
+  async function addTask(value: string): Promise<string> {
+    if (typeof value !== "string" || !value.trim()) throw new Error("Title is required.");
+    if (adding.current) throw new Error("A task is already being added; try again.");
+    adding.current = true;
+    try {
+      const { error } = await supabase.from("tasks").insert({ title: value.trim() });
+      if (error) throw new Error("The task could not be saved.");
+      await refresh();
+      return value.trim();
+    } finally {
+      adding.current = false;
+    }
+  }
   async function add(e: React.FormEvent): Promise<void> {
     e.preventDefault();
     if (!title.trim()) return;
-    const { error } = await supabase.from("tasks").insert({ title: title.trim() });
-    if (error) return void toast.error("បន្ថែម task មិនបានទេ។");
-    setTitle("");
-    refresh();
+    try {
+      await addTask(title);
+      setTitle("");
+    } catch {
+      toast.error("បន្ថែម task មិនបានទេ។");
+    }
   }
+
+  useWebMCP({
+    name: "list_tasks",
+    description: "List the tasks shown on the Somban task screen with their status and agent.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: () =>
+      runWebMCPTool("list_tasks", () => {
+        if (tasksQuery.isPending) return "Tasks are still loading.";
+        return tasks.length === 0
+          ? "No tasks shown."
+          : tasks
+              .map((t) => {
+                const agent = agents.find((a) => a.id === t.agent_id)?.name;
+                return `${t.id}: [${t.status}] ${t.title}${agent ? ` — ${agent}` : ""}`;
+              })
+              .join("\n");
+      }),
+  });
+  useWebMCP({
+    name: "add_task",
+    description: "Add a task with the given title to the Somban task list.",
+    annotations: { untrustedContentHint: true },
+    inputSchema: {
+      type: "object",
+      properties: { title: { type: "string", description: "Task title." } },
+      required: ["title"],
+      additionalProperties: false,
+    },
+    execute: ({ title: value }: { title: string }) =>
+      runWebMCPTool("add_task", async () => `Added "${await addTask(value)}".`),
+  });
+
   async function patch(id: string, row: Partial<Task>) {
     await supabase
       .from("tasks")
