@@ -1,5 +1,7 @@
 # Somban roadmap
 
+- [x] GitHub commit monitor for the confirmed main branch: real connector-backed commits and refresh verified on desktop/mobile as a test user; 5 tests passed. Published-revision comparison becomes available after this revision endpoint is first published (currently correctly reports unknown).
+
 - [x] Repair cloud preview: select the newest website instead of startup blank tabs, retain the viewer connection across polling, and add explicit reconnect. Existing Browserbase session/viewer checked; desktop/mobile panel checked with test-user account data and a captured authenticated response, not the owner's signed-in flow. No new paid session started.
 
 - [x] Restore remembered sign-in on public entry pages, recover temporary auth failures, and test browser reopen and sign-out (verified as a test user; real Google consent flow not tested)

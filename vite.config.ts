@@ -9,8 +9,19 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/tanstack/vite";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { execFileSync } from "node:child_process";
+
+// Build-time only: the deployed Worker cannot invoke git or inspect the repository.
+function buildRevision() {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  } catch {
+    return "unknown";
+  }
+}
 
 export default defineConfig({
+  vite: { define: { __SOMBAN_REVISION__: JSON.stringify(buildRevision()) } },
   // Serves the app's MCP server at /mcp from src/lib/mcp/index.ts.
   plugins: [mcpPlugin()],
   tanstackStart: {

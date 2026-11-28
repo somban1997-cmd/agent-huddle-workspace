@@ -119,7 +119,7 @@ export const AGENT_COLORS: Record<string, string> = {
 export const money = (n: number | string) => `$${Number(n).toFixed(Number(n) < 1 ? 3 : 2)}`;
 
 // --- Workspace UI state: a tiny store so panes, dialogs and runners share it without prop chains.
-export type View = "chats" | "tasks" | "activity" | "settings";
+export type View = "chats" | "tasks" | "activity" | "github" | "settings";
 export type DialogState =
   | null
   | { type: "agent"; id?: string }

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Columns2,
   Globe,
+  GitBranch,
   History,
   ListTodo,
   MessageSquare,
@@ -20,11 +21,13 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
 
 import { Avatar } from "./Avatar";
 import { BrowserPanel } from "./BrowserPanel";
 import { ChatPane } from "./ChatPane";
 import { Dialogs } from "./Dialogs";
+import { GitHubView } from "./GitHubView";
 import {
   AGENT_COLORS,
   BAN_AGENT,
@@ -87,6 +90,11 @@ export function Workspace({ email }: { email: string }) {
             label="ប្រវត្តិសកម្មភាព"
             icon={<History className="size-[18px]" />}
           />
+          <Rail
+            view="github"
+            label="GitHub · Commit ថ្មីៗ"
+            icon={<GitBranch className="size-[18px]" />}
+          />
           <RailButton
             label="Browser"
             active={browser}
@@ -124,6 +132,7 @@ export function Workspace({ email }: { email: string }) {
           )}
           {view === "tasks" && <TasksView />}
           {view === "activity" && <ActivityView />}
+          {view === "github" && <GitHubView />}
           {view === "settings" && <SettingsView email={email} />}
         </main>
       </div>
@@ -168,7 +177,9 @@ function RailButton({
   badge?: number | undefined;
 }) {
   return (
-    <button
+    <Button
+      variant="ghost"
+      size="icon"
       title={label}
       aria-label={label}
       onClick={onClick}
@@ -180,7 +191,7 @@ function RailButton({
           {badge}
         </span>
       )}
-    </button>
+    </Button>
   );
 }
 
