@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   Settings,
+  Sparkles,
   Sun,
   Trash2,
   User,
@@ -26,7 +27,10 @@ import { ChatPane } from "./ChatPane";
 import { Dialogs } from "./Dialogs";
 import {
   AGENT_COLORS,
+  BAN_AGENT,
+  banFirst,
   isAi,
+  isBan,
   money,
   ui,
   useAccounts,
@@ -215,9 +219,19 @@ function Sidebar({ hiddenOnMobile }: { hiddenOnMobile: boolean }) {
   const qc = useQueryClient();
   const { panes, busy } = useUi();
   const chats = useChats().data ?? [];
-  const agents = useAgents().data ?? [];
+  const agentsQuery = useAgents();
+  const agents = banFirst(agentsQuery.data ?? []);
   const meetings = useMeetings().data ?? [];
   const accounts = useAccounts();
+  // Everyone has one Ban Agent. The database allows only one, so a second attempt is harmless.
+  const missingBan = agentsQuery.isSuccess && !agentsQuery.data.some(isBan);
+  useEffect(() => {
+    if (!missingBan) return;
+    void supabase
+      .from("agents")
+      .insert({ ...BAN_AGENT })
+      .then(() => qc.invalidateQueries({ queryKey: ["agents"] }));
+  }, [missingBan, qc]);
   const needsAccount = accounts.isSuccess && !accounts.data.some(isAi);
 
   /** Opens the agent's personal chat, creating it the first time. */
@@ -358,11 +372,18 @@ function Sidebar({ hiddenOnMobile }: { hiddenOnMobile: boolean }) {
               >
                 <Avatar name={a.name} color={a.color} working={atWork} />
                 <span className="min-w-0">
-                  <span className="block truncate font-semibold">{a.name}</span>
+                  <span className="flex items-center gap-1 font-semibold">
+                    <span className="truncate">{a.name}</span>
+                    {isBan(a) && <Sparkles className="size-3 shrink-0 text-violet" />}
+                  </span>
                   <span className="block truncate text-[11px] text-muted-foreground">
-                    {!a.account_id
-                      ? "មិនទាន់ភ្ជាប់ account AI"
-                      : `${atWork ? "កំពុងធ្វើការ" : "ទំនេរ"} · ${modelLabel(a.model)}`}
+                    {atWork
+                      ? "កំពុងធ្វើការ"
+                      : isBan(a)
+                        ? "បង្កើតក្រុម Agent ឲ្យអ្នក"
+                        : a.skills.length
+                          ? `${a.skills.length} skill · ${modelLabel(a.model)}`
+                          : `ទំនេរ · ${modelLabel(a.model)}`}
                   </span>
                 </span>
               </button>

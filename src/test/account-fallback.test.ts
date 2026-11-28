@@ -38,7 +38,15 @@ function fakeDb(tables: Record<string, unknown[]>) {
 const tables = {
   chats: [{ id: "c1", agent_ids: ["a1"] }],
   agents: [
-    { id: "a1", name: "Ceo", instructions: "", account_id: "claude", model: "claude-sonnet-4-6" },
+    {
+      id: "a1",
+      name: "Ceo",
+      instructions: "",
+      account_id: "claude",
+      model: "claude-sonnet-4-6",
+      kind: "agent",
+      skills: [],
+    },
   ],
   messages: [{ role: "user", agent_name: null, content: "Hello" }],
   ai_accounts: ["claude", "gemini", "gateway"].map((id) => ({

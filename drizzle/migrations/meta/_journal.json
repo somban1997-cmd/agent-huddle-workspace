@@ -8,6 +8,13 @@
       "when": 1795879089245,
       "tag": "0000_somban_core",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795892295411,
+      "tag": "0001_ban_agent_and_skills",
+      "breakpoints": true
     }
   ]
 }

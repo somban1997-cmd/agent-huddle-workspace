@@ -24,3 +24,4 @@ Not yet tried with real keys: Auto/live AI replies, a full meeting with report, 
 - [ ] Skill "somban-agent-diagnosis" drafted — waiting for Suraj to confirm saving it
 - [x] Browser on phones: typing box for the page being controlled, zoom in/out, and an agent command box under the browser (checked with a test user; typing into a real cloud page not tried)
 - [x] Agents switch by themselves to another connected AI account when their own fails, with a notice in the chat (tested with stand-in accounts, not real provider outages)
+- [x] Ban Agent: built-in agent that creates a team of focused agents with skills on request, plus a skills field on every agent

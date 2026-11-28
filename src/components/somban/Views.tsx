@@ -189,6 +189,7 @@ const KIND: Record<string, string> = {
   meeting_start: "ប្រជុំ",
   emergency_stop: "បញ្ឈប់",
   account_switched: "ប្ដូរ account",
+  create_team: "ក្រុម",
 };
 
 export function ActivityView() {

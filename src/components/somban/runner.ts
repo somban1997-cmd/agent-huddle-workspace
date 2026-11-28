@@ -25,6 +25,8 @@ function refresh(qc: QueryClient, chatId: string) {
     ["meetings"],
     ["chats"],
     ["browser"],
+    // Ban Agent may have just added teammates.
+    ["agents"],
   ]) {
     qc.invalidateQueries({ queryKey: key });
   }

@@ -9,7 +9,13 @@ export type AgentAction =
   | { tool: "browser_read" }
   | { tool: "browser_click"; text: string }
   | { tool: "browser_type"; text: string; into?: string }
-  | { tool: "browser_close" };
+  | { tool: "browser_close" }
+  | { tool: "create_team"; team?: string; agents: TeamMember[] };
+
+export type TeamMember = { name: string; instructions: string; skills: string[] };
+/** Most agents Ban Agent may add in one go, and most skills one agent carries. */
+export const MAX_TEAM = 8;
+export const MAX_SKILLS = 6;
 
 export type Decision = "skip" | "run" | "ask";
 
@@ -23,7 +29,9 @@ export function isBigAction(a: AgentAction): boolean {
 }
 
 /** advise: never act. small: small things alone, big things ask first. full: act on everything. */
-export function decideAction(permission: Permission, a: AgentAction): Decision {
+export function decideAction(permission: Permission, a: AgentAction, isBan = false): Decision {
+  // Only Ban Agent may add agents; from anyone else the request is ignored.
+  if (a.tool === "create_team" && !isBan) return "skip";
   if (permission === "advise") return "skip";
   if (permission === "full") return "run";
   return isBigAction(a) ? "ask" : "run";
@@ -54,7 +62,34 @@ const TOOLS = new Set([
   "browser_click",
   "browser_type",
   "browser_close",
+  "create_team",
 ]);
+
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+/**
+ * What a create_team request really adds: named agents only, none that already exist or repeat,
+ * at most MAX_TEAM of them, each with at most MAX_SKILLS skills.
+ */
+export function planTeam(agents: unknown, existingNames: string[]): TeamMember[] {
+  const taken = new Set(existingNames.map((n) => n.trim().toLowerCase()));
+  const team: TeamMember[] = [];
+  for (const raw of Array.isArray(agents) ? agents : []) {
+    if (team.length >= MAX_TEAM) break;
+    const a = (raw ?? {}) as Record<string, unknown>;
+    const name = text(a["name"], 40);
+    if (!name || taken.has(name.toLowerCase())) continue;
+    taken.add(name.toLowerCase());
+    const skills = (Array.isArray(a["skills"]) ? a["skills"] : [])
+      .map((k) => text(k, 160))
+      .filter(Boolean)
+      .slice(0, MAX_SKILLS);
+    const role = text(a["role"], 200);
+    const instructions = text(a["instructions"], 2000);
+    team.push({ name, instructions: [role, instructions].filter(Boolean).join("\n"), skills });
+  }
+  return team;
+}
 
 /** Agents request actions as fenced ```action {json}``` blocks; everything else is their message. */
 export function parseActions(text: string): { clean: string; actions: AgentAction[] } {
@@ -116,6 +151,8 @@ export function describeAction(a: AgentAction): string {
       return `វាយ "${a.text}"${a.into ? ` ក្នុង ${a.into}` : ""}`;
     case "browser_close":
       return "បិទ tab";
+    case "create_team":
+      return `បង្កើតក្រុម${a.team ? ` «${String(a.team).slice(0, 60)}»` : ""}`;
   }
 }
 

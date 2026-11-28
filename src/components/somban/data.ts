@@ -76,6 +76,22 @@ export const useActivity = () =>
       ),
   });
 
+/** The built-in agent that builds teams. Every person has exactly one and it cannot be deleted. */
+export const BAN_AGENT = {
+  name: "Ban",
+  kind: "ban",
+  model: "auto",
+  color: "violet",
+  instructions:
+    "អ្នកជាជំនួយការធំរបស់ម្ចាស់ Somban។ អ្នកស្តាប់គោលដៅ រៀបចំក្រុម Agent ឲ្យសមនឹងការងារ ហើយបែងចែកការងារឲ្យពួកគេ។",
+} as const;
+export const isBan = (a: { kind: string }) => a.kind === "ban";
+/** Ban Agent first, then everyone else in the order they were made. */
+export const banFirst = <T extends { kind: string }>(agents: T[]): T[] => [
+  ...agents.filter(isBan),
+  ...agents.filter((a) => !isBan(a)),
+];
+
 export const isAi = (a: Account) => a.provider !== "browserbase" && a.provider !== "steel";
 export const accountModels = (a?: Account | null): string[] =>
   ((a?.extra as { models?: string[] } | null)?.models ?? []) as string[];

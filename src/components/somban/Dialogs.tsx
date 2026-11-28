@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { AUTO_MODEL, TASK_LABELS, autoModelFor, isTextModel } from "@/lib/model-selection";
-import { type Permission } from "@/lib/rules";
+import { MAX_SKILLS, type Permission } from "@/lib/rules";
 import { testAccount } from "@/lib/somban.functions";
 
 import {
@@ -20,6 +20,7 @@ import {
   PROVIDER_NAMES,
   accountModels,
   isAi,
+  isBan,
   ui,
   useAccounts,
   useAgents,
@@ -79,6 +80,8 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
   const existing = allAgents.find((a) => a.id === id);
   const [name, setName] = useState(existing?.name ?? "");
   const [instructions, setInstructions] = useState(existing?.instructions ?? "");
+  const ban = existing ? isBan(existing) : false;
+  const [skills, setSkills] = useState((existing?.skills ?? []).join("\n"));
   const [accountId, setAccountId] = useState(existing?.account_id ?? accounts[0]?.id ?? "");
   const account = accounts.find((a) => a.id === accountId);
   const allModels = accountModels(account);
@@ -115,6 +118,11 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
       account_id: accountId || null,
       model: model.trim(),
       color,
+      skills: skills
+        .split("\n")
+        .map((k) => k.trim().slice(0, 160))
+        .filter(Boolean)
+        .slice(0, MAX_SKILLS),
     };
     const { error } = id
       ? await supabase.from("agents").update(row).eq("id", id)
@@ -241,6 +249,20 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
             placeholder="អ្នកជាអ្នកជំនាញ marketing…"
           />
         </Field>
+        <Field label={`Skill (មួយបន្ទាត់មួយ ច្រើនបំផុត ${MAX_SKILLS})`}>
+          <textarea
+            className="field h-20 resize-none py-1.5"
+            aria-label="Skill"
+            value={skills}
+            onChange={(e) => setSkills(e.target.value)}
+            placeholder={"សរសេរ caption លក់ទំនិញ\nឆ្លើយសារអតិថិជន"}
+          />
+        </Field>
+        {ban && (
+          <p className="rounded-md border bg-sunken px-2.5 py-1.5 text-muted-foreground">
+            Ban Agent អាចបង្កើតក្រុម Agent ដោយខ្លួនឯង និងបំពាក់ skill ឲ្យម្នាក់ៗ។ វាមិនអាចលុបបានទេ។
+          </p>
+        )}
         <div className="flex gap-2">
           {Object.entries(AGENT_COLORS).map(([c, cls]) => (
             <button
@@ -254,7 +276,7 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
         </div>
       </div>
       <DialogFooter>
-        {id && (
+        {id && !ban && (
           <Button variant="ghost" size="sm" className="mr-auto text-destructive" onClick={remove}>
             លុប
           </Button>

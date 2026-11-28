@@ -23,6 +23,7 @@ import {
   mentionedIds,
   nextSpeaker,
   parseActions,
+  planTeam,
   type AgentAction,
   type Permission,
   type StopReason,
@@ -37,7 +38,11 @@ type Agent = {
   instructions: string;
   account_id: string | null;
   model: string;
+  kind: string;
+  skills: string[];
 };
+
+const TEAM_COLORS = ["blue", "green", "amber", "red", "violet"];
 
 /** Outside a meeting the person is steering directly: small things run, big things ask first. */
 const CHAT_PERMISSION: Permission = "small";
@@ -80,8 +85,15 @@ When the person asks you to open, check, log in to or post on a website, do it w
 You see an action's result only in your next turn, as a 🌐 line. Never say you opened, logged in, posted or finished something unless a 🌐 line in the conversation shows it happened.
 If a page needs a login, a password or a captcha, open it, then ask the person to take control in the browser panel and sign in themselves; never ask for passwords in chat.`;
 
+const TEAM_GUIDE = `
+You are Ban Agent, the person's chief of staff, and the only one who can add agents:
+- create_team {team, agents: [{name, role, instructions, skills: [...]}]} — add up to 8 new agents at once and open a group chat with them.
+When the person asks for a team or for help running something (a shop, a page, a project), do not ask them to design it: work out which roles the work needs and create them in this reply. Give each agent one clear focus that does not overlap the others, a short one-word name, instructions of 2 to 4 sentences describing its job and how it works with the others, and 3 to 5 concrete skills (each a short phrase for something it does well, fitted to the person's business). Write instructions and skills in the person's language. Do not create an agent that already exists; hand work to existing agents instead. After creating a team, say in a few lines who does what and what the person can ask them first.`;
+
 function systemPrompt(o: {
   agent: Agent;
+  /** Names of every agent the person already has; given to Ban Agent only. */
+  roster?: string[];
   teammates: { name: string; role?: string | undefined }[];
   meeting?:
     { topic: string; role: string; permission: Permission; minutesLeft: number } | undefined;
@@ -90,6 +102,9 @@ function systemPrompt(o: {
   const parts = [
     `You are ${o.agent.name}, an AI agent in the Somban workspace. You are connected and working; never say you lack an account or a model.`,
     o.agent.instructions,
+    o.agent.skills.length
+      ? `Your skills, which you apply to the work without being asked:\n${o.agent.skills.map((k) => `- ${k}`).join("\n")}`
+      : "",
     o.teammates.length
       ? `Teammates in this conversation: ${o.teammates.map((t) => (t.role ? `${t.name} (${t.role})` : t.name)).join(", ")}. To hand work to one of them or ask them something, write @Name followed by the request. Divide the work instead of repeating each other.`
       : "",
@@ -99,6 +114,10 @@ function systemPrompt(o: {
     o.permission === "advise"
       ? "You may only advise. Do not attempt any action."
       : TOOL_GUIDE +
+        (o.agent.kind === "ban"
+          ? TEAM_GUIDE +
+            `\nAgents that already exist: ${o.roster?.length ? o.roster.join(", ") : "none yet"}.`
+          : "") +
         (o.permission === "small"
           ? "\nSmall actions run at once. Big actions, clicks and typing wait for the person's approval."
           : "\nYou are trusted to decide and carry out everything yourself."),
@@ -144,6 +163,32 @@ export async function executeAction(
     });
     return "បានបង្កើត task";
   }
+  if (a.tool === "create_team") {
+    const { data: all } = await ctx.supabase.from("agents").select("name");
+    const existing = (all ?? []).map((x) => x.name);
+    const team = planTeam(a.agents, existing);
+    if (!team.length) return "មិនបានបង្កើត Agent ថ្មីទេ (ឈ្មោះមានរួចហើយ ឬគ្មានឈ្មោះ)";
+    const { data: made, error } = await ctx.supabase
+      .from("agents")
+      .insert(
+        team.map((t, i) => ({
+          name: t.name,
+          instructions: t.instructions,
+          skills: t.skills,
+          // New agents work on the same account as Ban Agent and pick their model per task.
+          account_id: agent.account_id,
+          model: AUTO_MODEL,
+          color: TEAM_COLORS[(existing.length + i) % TEAM_COLORS.length] ?? "blue",
+        })),
+      )
+      .select("id,name");
+    if (error || !made) throw new Error("រក្សាទុក Agent មិនបានទេ");
+    const title = (typeof a.team === "string" && a.team.trim().slice(0, 48)) || "ក្រុមការងារ";
+    await ctx.supabase
+      .from("chats")
+      .insert({ title, kind: "group", agent_ids: [agent.id, ...made.map((m) => m.id)] });
+    return `បានបង្កើត Agent ${made.length}៖ ${team.map((t) => `${t.name} (${t.skills.length} skill)`).join(", ")}។ បានបើក chat ក្រុម «${title}»។`;
+  }
   if (a.tool === "browser_open") {
     await browser.openTab(ctx.userId, a.url, { label: agent.name, agentId: agent.id });
     return "បានបើក tab";
@@ -165,7 +210,7 @@ async function loadAgents(ctx: Ctx, ids: string[]): Promise<Agent[]> {
   if (!ids.length) return [];
   const { data } = await ctx.supabase
     .from("agents")
-    .select("id,name,instructions,account_id,model")
+    .select("id,name,instructions,account_id,model,kind,skills")
     .in("id", ids);
   return (data ?? []) as Agent[];
 }
@@ -281,8 +326,14 @@ export async function runAgentTurn(
     .maybeSingle();
   const permission = o.meeting?.permission ?? CHAT_PERMISSION;
   const roleOf = (id: string) => o.meeting?.roles.find((r) => r.agent_id === id)?.role;
+  let roster: string[] = [];
+  if (agent.kind === "ban") {
+    const { data: all } = await ctx.supabase.from("agents").select("name").neq("kind", "ban");
+    roster = (all ?? []).map((x) => x.name);
+  }
   const system = systemPrompt({
     agent,
+    roster,
     permission,
     teammates: agents
       .filter((a) => a.id !== agent.id)
@@ -345,7 +396,7 @@ export async function runAgentTurn(
 
   let acted = false;
   for (const action of actions) {
-    const decision = decideAction(permission, action);
+    const decision = decideAction(permission, action, agent.kind === "ban");
     if (decision === "skip") continue;
     if (decision === "ask") {
       await ctx.supabase.from("tasks").insert({
@@ -381,6 +432,13 @@ export async function runAgentTurn(
       agent,
       ...where,
     });
+    if (action.tool === "create_team") {
+      await ctx.supabase.from("messages").insert({
+        chat_id: o.chatId,
+        role: "system",
+        content: `👥 ${agent.name} · ${result}`,
+      });
+    }
     if (action.tool.startsWith("browser_")) {
       if (action.tool !== "browser_close") acted = true;
       await ctx.supabase.from("messages").insert({
