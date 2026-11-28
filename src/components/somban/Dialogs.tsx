@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { AUTO_MODEL, TASK_LABELS, autoModelFor, isTextModel } from "@/lib/model-selection";
 import { type Permission } from "@/lib/rules";
+import { testAccount } from "@/lib/somban.functions";
 
 import {
   AGENT_COLORS,
@@ -83,6 +84,20 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
   const models = accountModels(account).filter(isTextModel);
   const [model, setModel] = useState(existing?.model || AUTO_MODEL);
   const [custom, setCustom] = useState(false);
+  const [loadingModels, setLoadingModels] = useState(false);
+  // Ask the provider what this account allows right now, so the list is never an old copy.
+  useEffect(() => {
+    if (!accountId) return;
+    let live = true;
+    setLoadingModels(true);
+    testAccount({ data: { accountId } })
+      .catch(() => null)
+      .then(() => qc.invalidateQueries({ queryKey: ["accounts"] }))
+      .finally(() => live && setLoadingModels(false));
+    return () => {
+      live = false;
+    };
+  }, [accountId, qc]);
   const choice =
     model === AUTO_MODEL ? "auto" : !custom && models.includes(model) ? model : "custom";
   const [color, setColor] = useState(
@@ -103,7 +118,8 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
       ? await supabase.from("agents").update(row).eq("id", id)
       : await supabase.from("agents").insert(row);
     if (error) return void toast.error("រក្សាទុក agent មិនបានទេ។");
-    qc.invalidateQueries({ queryKey: ["agents"] });
+    await qc.invalidateQueries({ queryKey: ["agents"] });
+    toast.success(`បានរក្សាទុក ${row.name} · ${row.model === AUTO_MODEL ? "Auto" : row.model}`);
     close();
   }
   async function remove() {
@@ -174,9 +190,12 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
               placeholder="វាយឈ្មោះ model"
             />
           )}
-          {models.length === 0 ? (
+          {loadingModels && models.length === 0 ? (
+            <p className="mt-1.5 text-muted-foreground">កំពុងទាញបញ្ជី model ពី account នេះ…</p>
+          ) : models.length === 0 ? (
             <p className="mt-1.5 text-muted-foreground">
-              Account នេះមិនទាន់មានបញ្ជី model ទេ។ ចុច Test ក្នុង Settings ដើម្បីទាញបញ្ជី។
+              ទាញបញ្ជី model ពី account នេះមិនបានទេ។ សូមពិនិត្យ account ក្នុង Settings។ Auto
+              នៅតែអាចប្រើបាន។
             </p>
           ) : choice === "auto" ? (
             <div className="mt-1.5 rounded-md border bg-sunken px-2.5 py-1.5">

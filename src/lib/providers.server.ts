@@ -152,14 +152,14 @@ export async function callModel(
 /** Doubles as the connection test: a bad key fails here. */
 export async function listModels(a: ProviderAccount): Promise<string[]> {
   if (a.provider === "claude") {
-    const j = await request("https://api.anthropic.com/v1/models?limit=100", {
+    const j = await request("https://api.anthropic.com/v1/models?limit=1000", {
       headers: { "x-api-key": a.key, "anthropic-version": "2023-06-01" },
     });
     return (j.data ?? []).map((m: any) => m.id as string);
   }
   if (a.provider === "gemini") {
     const j = await request(
-      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
       {
         headers: await geminiHeaders(a),
       },
@@ -176,7 +176,8 @@ export async function listModels(a: ProviderAccount): Promise<string[]> {
     headers: { authorization: `Bearer ${a.key}` },
   });
   const ids: string[] = (j.data ?? []).map((m: any) => m.id as string);
-  if (a.provider !== "openai") return ids.slice(0, 400);
+  // A gateway lists exactly what the key is allowed to use; show all of it.
+  if (a.provider !== "openai") return ids;
   return ids
     .filter((id) => /^(gpt|o\d|chatgpt)/.test(id))
     .filter((id) => !/audio|realtime|image|tts|transcribe|embedding|search|instruct/.test(id))
