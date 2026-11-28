@@ -62,6 +62,22 @@ const PREFERENCES: Record<Exclude<ModelTask, "video">, RegExp[]> = {
   general: [/flash/i, /haiku/i, /mini/i, /sonnet/i, /gpt-5/i],
 };
 
+/** The model Auto uses for a kind of work, chosen only from the account's own list; "" when it has none. */
+export function autoModelFor(
+  task: Exclude<ModelTask, "video">,
+  provider: string,
+  catalog: string[],
+): string {
+  const models = [...new Set(catalog)]
+    .filter(isTextModel)
+    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+  for (const preference of PREFERENCES[task]) {
+    const model = models.find((m) => preference.test(m));
+    if (model) return model;
+  }
+  return pickDefaultModel(provider, models);
+}
+
 export type ModelSelection = { model: string; task: ModelTask; automatic: boolean };
 
 /** No invented model IDs, cross-account switching, or additional paid routing calls. */
@@ -84,14 +100,7 @@ export function selectModel(input: {
     }
     return { model: input.configured, task, automatic: false };
   }
-  const models = [...new Set(input.models)]
-    .filter(isTextModel)
-    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
-  for (const preference of PREFERENCES[task]) {
-    const model = models.find((m) => preference.test(m));
-    if (model) return { model, task, automatic: true };
-  }
-  const model = pickDefaultModel(input.provider, models);
+  const model = autoModelFor(task, input.provider, input.models);
   if (!model)
     throw new Error(
       "មិនទាន់មានបញ្ជី model សម្រាប់ Auto ទេ។ សូមចុច Test លើ account ក្នុង Settings ជាមុន។",

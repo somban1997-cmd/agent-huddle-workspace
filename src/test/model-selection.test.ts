@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { detectModelTask, selectModel } from "@/lib/model-selection";
+import { autoModelFor, detectModelTask, selectModel } from "@/lib/model-selection";
 
 const account = {
   configured: "auto",
@@ -71,5 +71,12 @@ describe("Auto agent models", () => {
         task: "Write an article",
       }).model,
     ).toBe("claude-sonnet-4-5");
+  });
+  it("shows which listed model Auto uses for each kind of work", () => {
+    const models = ["claude-fable-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-4-6"];
+    expect(autoModelFor("writing", "gateway", models)).toBe("claude-sonnet-4-6");
+    expect(autoModelFor("reasoning", "gateway", models)).toBe("claude-opus-5-5");
+    expect(autoModelFor("general", "gateway", models)).toBe("claude-haiku-5-5");
+    expect(autoModelFor("general", "gateway", [])).toBe("");
   });
 });

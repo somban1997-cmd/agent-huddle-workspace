@@ -10,6 +10,7 @@ import { callModel, listModels } from "./providers.server";
 import {
   decideAction,
   describeAction,
+  isAgentVisible,
   meetingStopReason,
   mentionedIds,
   nextSpeaker,
@@ -77,7 +78,7 @@ function systemPrompt(o: {
   permission: Permission;
 }) {
   const parts = [
-    `You are ${o.agent.name}, an AI agent in the Somban workspace.`,
+    `You are ${o.agent.name}, an AI agent in the Somban workspace. You are connected and working; never say you lack an account or a model.`,
     o.agent.instructions,
     o.teammates.length
       ? `Teammates in this conversation: ${o.teammates.map((t) => (t.role ? `${t.name} (${t.role})` : t.name)).join(", ")}. To hand work to one of them or ask them something, write @Name followed by the request. Divide the work instead of repeating each other.`
@@ -103,8 +104,10 @@ async function transcript(ctx: Ctx, chatId: string) {
     .select("role,agent_name,content")
     .eq("chat_id", chatId)
     .order("created_at", { ascending: false })
-    .limit(40);
+    .limit(80);
   return (data ?? [])
+    .filter((m) => isAgentVisible(m.role, m.content))
+    .slice(0, 40)
     .reverse()
     .map((m) => {
       const who =

@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { AUTO_MODEL, isTextModel } from "@/lib/model-selection";
+import { AUTO_MODEL, TASK_LABELS, autoModelFor, isTextModel } from "@/lib/model-selection";
 import { type Permission } from "@/lib/rules";
 
 import {
@@ -52,7 +52,9 @@ export function Dialogs() {
   return (
     <Dialog open={dialog !== null} onOpenChange={(o) => !o && close()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto text-[13px] sm:max-w-lg">
-        {dialog?.type === "agent" && <AgentForm id={dialog.id} close={close} />}
+        {dialog?.type === "agent" && (
+          <AgentForm key={dialog.id ?? "new"} id={dialog.id} close={close} />
+        )}
         {dialog?.type === "chat" && <ChatForm close={close} />}
         {dialog?.type === "meeting" && <MeetingForm preset={dialog.agentIds} close={close} />}
       </DialogContent>
@@ -80,13 +82,23 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
   const account = accounts.find((a) => a.id === accountId);
   const models = accountModels(account).filter(isTextModel);
   const [model, setModel] = useState(existing?.model || AUTO_MODEL);
+  const [custom, setCustom] = useState(false);
+  const choice =
+    model === AUTO_MODEL ? "auto" : !custom && models.includes(model) ? model : "custom";
   const [color, setColor] = useState(
     existing?.color ?? COLOR_ORDER[allAgents.length % COLOR_ORDER.length] ?? "blue",
   );
 
   async function save(): Promise<void> {
     if (!name.trim()) return void toast.error("សូមដាក់ឈ្មោះ agent។");
-    const row = { name: name.trim(), instructions, account_id: accountId || null, model, color };
+    if (!model.trim()) return void toast.error("សូមជ្រើស model ឬ Auto។");
+    const row = {
+      name: name.trim(),
+      instructions,
+      account_id: accountId || null,
+      model: model.trim(),
+      color,
+    };
     const { error } = id
       ? await supabase.from("agents").update(row).eq("id", id)
       : await supabase.from("agents").insert(row);
@@ -136,29 +148,55 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
         </Field>
         <Field label="Model">
           <select
-            className="field mb-2"
+            className="field font-mono"
             aria-label="Model"
-            value={model === AUTO_MODEL ? "auto" : "manual"}
-            onChange={(e) => setModel(e.target.value === "auto" ? AUTO_MODEL : (models[0] ?? ""))}
+            value={choice}
+            onChange={(e) => {
+              const v = e.target.value;
+              setCustom(v === "custom");
+              setModel(v === "auto" ? AUTO_MODEL : v === "custom" ? "" : v);
+            }}
           >
             <option value="auto">Auto — ជ្រើសតាមការងារ</option>
-            <option value="manual">ជ្រើស model ដោយខ្លួនឯង</option>
+            {models.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+            <option value="custom">វាយឈ្មោះ model ផ្សេង…</option>
           </select>
-          {model !== AUTO_MODEL && (
+          {choice === "custom" && (
             <input
-              className="field font-mono"
+              className="field mt-2 font-mono"
               aria-label="ឈ្មោះ model"
-              list="somban-models"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="ជ្រើស ឬវាយឈ្មោះ model"
+              placeholder="វាយឈ្មោះ model"
             />
           )}
-          <datalist id="somban-models">
-            {models.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
+          {models.length === 0 ? (
+            <p className="mt-1.5 text-muted-foreground">
+              Account នេះមិនទាន់មានបញ្ជី model ទេ។ ចុច Test ក្នុង Settings ដើម្បីទាញបញ្ជី។
+            </p>
+          ) : choice === "auto" ? (
+            <div className="mt-1.5 rounded-md border bg-sunken px-2.5 py-1.5">
+              <div className="mb-1 text-muted-foreground">
+                Auto នឹងប្រើ model ខាងក្រោមតាមការងារ ({models.length} model ក្នុង account នេះ)
+              </div>
+              {(["general", "writing", "coding", "reasoning"] as const).map((t) => (
+                <div key={t} className="flex justify-between gap-3">
+                  <span>{TASK_LABELS[t]}</span>
+                  <span className="truncate font-mono">
+                    {autoModelFor(t, account?.provider ?? "", models)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-1.5 text-muted-foreground">
+              Agent នេះប្រើ model នេះជានិច្ច ({models.length} model ក្នុង account នេះ)។
+            </p>
+          )}
         </Field>
         <Field label="ការណែនាំ (តួនាទី និងរបៀបធ្វើការ)">
           <textarea

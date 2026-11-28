@@ -135,3 +135,9 @@ export function pickDefaultModel(provider: string, models: string[]): string {
   }
   return models[0] ?? "";
 }
+
+/** Somban's own notices (errors, Auto model notes) are for the person; agents must not read them as conversation. */
+export function isAgentVisible(role: string, content: string): boolean {
+  if (role !== "system") return true;
+  return !content.startsWith("⚠️") && !content.includes("· Auto → ");
+}

@@ -59,3 +59,12 @@ describe("agent turns", () => {
     expect(r.actions).toEqual([{ tool: "browser_open", url: "https://x.com" }]);
   });
 });
+
+import { isAgentVisible } from "@/lib/rules";
+
+it("keeps Somban's error and Auto notices out of what agents read", () => {
+  expect(isAgentVisible("system", "⚠️ Ceo មិនទាន់មាន account ឬ model ទេ។")).toBe(false);
+  expect(isAgentVisible("system", "Ceo · Auto → claude-sonnet-4-6 · សរសេរមាតិកា")).toBe(false);
+  expect(isAgentVisible("system", "🌐 Ceo · browser_read\npage text")).toBe(true);
+  expect(isAgentVisible("user", "⚠️ help")).toBe(true);
+});
