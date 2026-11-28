@@ -142,7 +142,7 @@ export function ChatPane({ chatId }: { chatId: string }) {
               className="flex h-7 items-center gap-1.5 rounded-full border bg-sunken pr-1 pl-2.5"
             >
               <span
-                className={`size-2 rounded-full ${atWork ? "animate-pulse bg-primary" : a.account_id ? "bg-green" : "bg-amber"}`}
+                className={`size-2 rounded-full ${atWork ? "animate-pulse bg-primary" : "bg-green"}`}
               />
               <button
                 className="font-semibold hover:underline"
@@ -151,9 +151,7 @@ export function ChatPane({ chatId }: { chatId: string }) {
               >
                 {a.name}
               </button>
-              <span className="text-muted-foreground">
-                {atWork ? "កំពុងធ្វើការ" : a.account_id ? "ទំនេរ" : "មិនទាន់ភ្ជាប់ AI"}
-              </span>
+              <span className="text-muted-foreground">{atWork ? "កំពុងធ្វើការ" : "ទំនេរ"}</span>
               {!fixed && (
                 <button
                   aria-label={`ដក ${a.name} ចេញ`}

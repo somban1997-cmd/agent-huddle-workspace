@@ -82,7 +82,7 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
   const [instructions, setInstructions] = useState(existing?.instructions ?? "");
   const ban = existing ? isBan(existing) : false;
   const [skills, setSkills] = useState((existing?.skills ?? []).join("\n"));
-  const [accountId, setAccountId] = useState(existing?.account_id ?? accounts[0]?.id ?? "");
+  const [accountId, setAccountId] = useState(existing?.account_id ?? "");
   const account = accounts.find((a) => a.id === accountId);
   const allModels = accountModels(account);
   const models = allModels.filter(isTextModel);
@@ -111,12 +111,13 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
 
   async function save(): Promise<void> {
     if (!name.trim()) return void toast.error("សូមដាក់ឈ្មោះ agent។");
-    if (!model.trim()) return void toast.error("សូមជ្រើស model ឬ Auto។");
+    if (accountId && !model.trim()) return void toast.error("សូមជ្រើស model ឬ Auto។");
     const row = {
       name: name.trim(),
       instructions,
       account_id: accountId || null,
-      model: model.trim(),
+      // With no fixed account there is no fixed catalog, so the model is chosen per task too.
+      model: accountId ? model.trim() : AUTO_MODEL,
       color,
       skills: skills
         .split("\n")
@@ -162,85 +163,87 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
               setModel(AUTO_MODEL);
             }}
           >
-            {accounts.length === 0 && (
-              <option value="">មិនទាន់មាន account — ភ្ជាប់ក្នុង Settings</option>
-            )}
+            <option value="">Auto — ជ្រើស account ដោយខ្លួនឯង</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {PROVIDER_NAMES[a.provider]} · {a.label || a.key_hint}
               </option>
             ))}
           </select>
-          {accounts.length > 1 && (
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              បើ account នេះមិនដើរ Agent នឹងប្ដូរទៅ account AI ផ្សេងដោយខ្លួនឯង។
-            </p>
-          )}
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {accounts.length === 0
+              ? "មិនទាន់មាន account AI ទេ។ សូមភ្ជាប់ក្នុង Settings ជាមុន។"
+              : accountId
+                ? "បើ account នេះមិនដើរ Agent នឹងប្ដូរទៅ account AI ផ្សេងដោយខ្លួនឯង។"
+                : "Agent ប្រើ account ណាដែលដើរ ហើយប្ដូរទៅ account ផ្សេងដោយខ្លួនឯងពេលមួយមិនដើរ។ Model ក៏ជ្រើសតាមការងារដែរ។"}
+          </p>
         </Field>
-        <Field label="Model">
-          <select
-            className="field font-mono"
-            aria-label="Model"
-            value={choice}
-            onChange={(e) => {
-              const v = e.target.value;
-              setCustom(v === "custom");
-              setModel(v === "auto" ? AUTO_MODEL : v === "custom" ? "" : v);
-            }}
-          >
-            <option value="auto">Auto — ជ្រើសតាមការងារ</option>
-            {models.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-            <option value="custom">វាយឈ្មោះ model ផ្សេង…</option>
-            {otherModels.length > 0 && (
-              <optgroup label="មិនគាំទ្រ chat (រូបភាព សំឡេង វីដេអូ)">
-                {otherModels.map((m) => (
-                  <option key={m} value={m} disabled>
-                    {m}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-          {choice === "custom" && (
-            <input
-              className="field mt-2 font-mono"
-              aria-label="ឈ្មោះ model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder="វាយឈ្មោះ model"
-            />
-          )}
-          {loadingModels && models.length === 0 ? (
-            <p className="mt-1.5 text-muted-foreground">កំពុងទាញបញ្ជី model ពី account នេះ…</p>
-          ) : models.length === 0 ? (
-            <p className="mt-1.5 text-muted-foreground">
-              ទាញបញ្ជី model ពី account នេះមិនបានទេ។ សូមពិនិត្យ account ក្នុង Settings។ Auto
-              នៅតែអាចប្រើបាន។
-            </p>
-          ) : choice === "auto" ? (
-            <div className="mt-1.5 rounded-md border bg-sunken px-2.5 py-1.5">
-              <div className="mb-1 text-muted-foreground">
-                Auto នឹងប្រើ model ខាងក្រោមតាមការងារ ({allModels.length} model ក្នុង account នេះ)
-              </div>
-              {(["general", "writing", "coding", "reasoning", "browsing"] as const).map((t) => (
-                <div key={t} className="flex justify-between gap-3">
-                  <span>{TASK_LABELS[t]}</span>
-                  <span className="truncate font-mono">
-                    {autoModelFor(t, account?.provider ?? "", models)}
-                  </span>
-                </div>
+        {accountId && (
+          <Field label="Model">
+            <select
+              className="field font-mono"
+              aria-label="Model"
+              value={choice}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCustom(v === "custom");
+                setModel(v === "auto" ? AUTO_MODEL : v === "custom" ? "" : v);
+              }}
+            >
+              <option value="auto">Auto — ជ្រើសតាមការងារ</option>
+              {models.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
               ))}
-            </div>
-          ) : (
-            <p className="mt-1.5 text-muted-foreground">
-              Agent នេះប្រើ model នេះជានិច្ច ({allModels.length} model ក្នុង account នេះ)។
-            </p>
-          )}
-        </Field>
+              <option value="custom">វាយឈ្មោះ model ផ្សេង…</option>
+              {otherModels.length > 0 && (
+                <optgroup label="មិនគាំទ្រ chat (រូបភាព សំឡេង វីដេអូ)">
+                  {otherModels.map((m) => (
+                    <option key={m} value={m} disabled>
+                      {m}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            {choice === "custom" && (
+              <input
+                className="field mt-2 font-mono"
+                aria-label="ឈ្មោះ model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                placeholder="វាយឈ្មោះ model"
+              />
+            )}
+            {loadingModels && models.length === 0 ? (
+              <p className="mt-1.5 text-muted-foreground">កំពុងទាញបញ្ជី model ពី account នេះ…</p>
+            ) : models.length === 0 ? (
+              <p className="mt-1.5 text-muted-foreground">
+                ទាញបញ្ជី model ពី account នេះមិនបានទេ។ សូមពិនិត្យ account ក្នុង Settings។ Auto
+                នៅតែអាចប្រើបាន។
+              </p>
+            ) : choice === "auto" ? (
+              <div className="mt-1.5 rounded-md border bg-sunken px-2.5 py-1.5">
+                <div className="mb-1 text-muted-foreground">
+                  Auto នឹងប្រើ model ខាងក្រោមតាមការងារ ({allModels.length} model ក្នុង account នេះ)
+                </div>
+                {(["general", "writing", "coding", "reasoning", "browsing"] as const).map((t) => (
+                  <div key={t} className="flex justify-between gap-3">
+                    <span>{TASK_LABELS[t]}</span>
+                    <span className="truncate font-mono">
+                      {autoModelFor(t, account?.provider ?? "", models)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1.5 text-muted-foreground">
+                Agent នេះប្រើ model នេះជានិច្ច ({allModels.length} model ក្នុង account នេះ)។
+              </p>
+            )}
+          </Field>
+        )}
         <Field label="ការណែនាំ (តួនាទី និងរបៀបធ្វើការ)">
           <textarea
             className="field h-24 resize-none py-1.5"

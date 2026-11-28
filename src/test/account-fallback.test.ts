@@ -99,3 +99,18 @@ it("reports the first failure when no account works", async () => {
   await expect(run()).rejects.toThrow("claude: 429: quota");
   expect(callModel).toHaveBeenCalledTimes(3);
 });
+
+it("an agent set to Auto account uses the first account that works", async () => {
+  const agent = tables.agents[0]!;
+  const saved = { ...agent };
+  Object.assign(agent, { account_id: null, model: "auto" });
+  callModel
+    .mockRejectedValueOnce(new Error("401: bad key"))
+    .mockResolvedValueOnce({ text: "Hi", costUsd: 0.01 });
+  await run();
+  Object.assign(agent, saved);
+  expect(callModel.mock.calls.map((c) => [c[0].provider, c[1]])).toEqual([
+    ["claude", "claude-sonnet-4-6"],
+    ["gemini", "gemini-2.5-pro"],
+  ]);
+});
