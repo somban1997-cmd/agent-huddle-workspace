@@ -37,3 +37,4 @@ use the editor.
 - Whether an action runs, waits for approval or is ignored is decided only by `decideAction` in `src/lib/rules.ts`, and meeting stops only by `meetingStopReason`. Why: permission and limit rules stay in one tested place.
 - Meetings and chat chains are driven from the browser (`components/somban/runner.ts`), one short server call per agent turn. Why: the server runtime cannot hold a request open for a whole meeting.
 - Cloud browser control goes through `src/lib/browser.server.ts` (provider REST API plus raw CDP over WebSocket); do not add Playwright or Puppeteer. Why: they cannot run in the server runtime.
+- Gemini's Google sign-in uses the app owner's own Google OAuth client (`GOOGLE_OAUTH_CLIENT_ID`/`_SECRET`) with a signed state and the public callback route; the refresh token is stored like any other key. Why: the managed Google login only returns identity, not Gemini access.

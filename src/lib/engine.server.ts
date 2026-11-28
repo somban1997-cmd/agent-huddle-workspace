@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
 
-import { loadAccount } from "./accounts.server";
+import { loadAccount, toProvider } from "./accounts.server";
 import * as browser from "./browser.server";
 import { callModel } from "./providers.server";
 import {
@@ -193,12 +193,7 @@ export async function runAgentTurn(
     },
   });
   const prompt = `Conversation so far:\n\n${(await transcript(ctx, o.chatId)) || "(empty)"}\n\nNow write your next message as ${agent.name}.`;
-  const reply = await callModel(
-    { provider: account.provider, base_url: account.base_url, key },
-    agent.model,
-    system,
-    prompt,
-  );
+  const reply = await callModel(toProvider(account, key), agent.model, system, prompt);
   const { clean, actions } = parseActions(reply.text);
 
   await ctx.supabase.from("messages").insert({
@@ -365,7 +360,7 @@ export async function finishMeeting(ctx: Ctx, meetingId: string, reason: StopRea
     if (!writer?.account_id) throw new Error("គ្មាន agent ណាអាចសរសេរ report បានទេ។");
     const { account, key } = await loadAccount(ctx.userId, writer.account_id);
     const r = await callModel(
-      { provider: account.provider, base_url: account.base_url, key },
+      toProvider(account, key),
       writer.model,
       'You write meeting reports. Answer with one JSON object only, no prose and no code fence, shaped as {"summary": string, "causes": string[], "solutions": [{"title": string, "detail": string, "owner": string}], "risks": string[], "takeaways": string[]}. Give 3 to 5 numbered-quality solutions, most important first; "owner" is the participant best placed to do it. Write in the language of the meeting.',
       `Meeting topic: ${m.topic}\nParticipants: ${m.roles.map((x) => `${agents.find((a) => a.id === x.agent_id)?.name} (${x.role})`).join(", ")}\n\nTranscript:\n\n${await transcript(ctx, m.chat_id)}`,

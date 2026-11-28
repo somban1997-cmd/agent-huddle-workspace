@@ -1,7 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- provider responses are untyped JSON */
 import { estimateCostUsd } from "./rules";
 
-export type ProviderAccount = { provider: string; base_url: string | null; key: string };
+export type ProviderAccount = {
+  provider: string;
+  base_url: string | null;
+  key: string;
+  /** Gemini connected with Google sign-in: `key` then holds the stored refresh token. */
+  oauth?: boolean;
+};
 export type ModelReply = { text: string; costUsd: number };
 
 const TIMEOUT_MS = 120_000;
@@ -27,6 +33,28 @@ async function request(url: string, init: RequestInit): Promise<any> {
     );
   }
   return json;
+}
+
+/** Gemini accepts either an API key or a Google sign-in token billed to the app's own project. */
+async function geminiHeaders(a: ProviderAccount): Promise<Record<string, string>> {
+  if (!a.oauth) return { "x-goog-api-key": a.key };
+  const clientId = process.env["GOOGLE_OAUTH_CLIENT_ID"];
+  const clientSecret = process.env["GOOGLE_OAUTH_CLIENT_SECRET"];
+  if (!clientId || !clientSecret) throw new Error("Google sign-in មិនទាន់បានកំណត់ទេ។");
+  const j = await request("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: a.key,
+      grant_type: "refresh_token",
+    }),
+  });
+  return {
+    authorization: `Bearer ${j.access_token}`,
+    "x-goog-user-project": clientId.split("-")[0] ?? "",
+  };
 }
 
 function openAiBase(a: ProviderAccount): string {
@@ -66,7 +94,7 @@ export async function callModel(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": a.key },
+        headers: { "content-type": "application/json", ...(await geminiHeaders(a)) },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -116,7 +144,7 @@ export async function listModels(a: ProviderAccount): Promise<string[]> {
     const j = await request(
       "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
       {
-        headers: { "x-goog-api-key": a.key },
+        headers: await geminiHeaders(a),
       },
     );
     return (j.models ?? [])

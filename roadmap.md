@@ -10,3 +10,4 @@
 - [x] Gemini connects with an API key for now (user chose this; Google sign-in for Gemini deferred by the user)
 
 Not yet tried with real keys: live AI replies, a full meeting with report, and the Browserbase/Steel browser.
+- [ ] Gemini: Sign in with Google in Settings → AI Accounts — built; waiting for the user to enter their Google Client ID and secret, then try it

@@ -29,28 +29,8 @@ export const connectAccount = createServerFn({ method: "POST" })
   });
 
 async function runTest(userId: string, accountId: string) {
-  const { loadAccount, setAccountStatus } = await import("./accounts.server");
-  const { account, key } = await loadAccount(userId, accountId);
-  try {
-    if (account.provider === "browserbase" || account.provider === "steel") {
-      const { testBrowserKey } = await import("./browser.server");
-      await testBrowserKey(account.provider, key);
-      await setAccountStatus(accountId, "ok", null);
-    } else {
-      const { listModels } = await import("./providers.server");
-      const models = await listModels({
-        provider: account.provider,
-        base_url: account.base_url,
-        key,
-      });
-      await setAccountStatus(accountId, "ok", null, { ...account.extra, models });
-    }
-    return { ok: true as const, accountId };
-  } catch (e) {
-    const detail = e instanceof Error ? e.message.slice(0, 300) : "failed";
-    await setAccountStatus(accountId, "error", detail);
-    return { ok: false as const, accountId, error: detail };
-  }
+  const { testAccountNow } = await import("./accounts.server");
+  return testAccountNow(userId, accountId);
 }
 
 export const testAccount = createServerFn({ method: "POST" })
@@ -156,4 +136,13 @@ export const browserTab = createServerFn({ method: "POST" })
     } catch (e) {
       return browserError(e);
     }
+  });
+
+/** Starts "Sign in with Google" for Gemini; the link opens in a new tab and returns to the callback route. */
+export const geminiSignInUrl = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ origin: z.string().url().max(200) }))
+  .handler(async ({ data, context }) => {
+    const { googleAuthUrl } = await import("./google-oauth.server");
+    return googleAuthUrl(context.userId, data.origin);
   });

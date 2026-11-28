@@ -41,6 +41,8 @@ export async function createAccount(
     apiKey: string;
     baseUrl?: string | undefined;
     extra?: object;
+    /** Shown instead of a slice of the key, for credentials that are not API keys. */
+    hint?: string;
   },
 ) {
   const key = input.apiKey.trim();
@@ -51,7 +53,11 @@ export async function createAccount(
       provider: input.provider,
       label: input.label,
       base_url: input.baseUrl || null,
-      key_hint: key.length > 8 ? `${key.slice(0, 4)}…${key.slice(-4)}` : "••••",
+      key_hint: input.hint
+        ? input.hint
+        : key.length > 8
+          ? `${key.slice(0, 4)}…${key.slice(-4)}`
+          : "••••",
       extra: (input.extra ?? {}) as never,
     })
     .select("id")
@@ -83,4 +89,35 @@ export async function setAccountStatus(
       ...(extra ? { extra: extra as never } : {}),
     })
     .eq("id", accountId);
+}
+
+/** The shape the provider layer needs, including how a Gemini account signs its requests. */
+export function toProvider(account: AccountRow, key: string) {
+  return {
+    provider: account.provider,
+    base_url: account.base_url,
+    key,
+    oauth: account.extra["auth"] === "oauth",
+  };
+}
+
+/** Tests a connection and records the result (and the model list) on the account. */
+export async function testAccountNow(userId: string, accountId: string) {
+  const { account, key } = await loadAccount(userId, accountId);
+  try {
+    if (account.provider === "browserbase" || account.provider === "steel") {
+      const { testBrowserKey } = await import("./browser.server");
+      await testBrowserKey(account.provider, key);
+      await setAccountStatus(accountId, "ok", null);
+    } else {
+      const { listModels } = await import("./providers.server");
+      const models = await listModels(toProvider(account, key));
+      await setAccountStatus(accountId, "ok", null, { ...account.extra, models });
+    }
+    return { ok: true as const, accountId };
+  } catch (e) {
+    const detail = e instanceof Error ? e.message.slice(0, 300) : "failed";
+    await setAccountStatus(accountId, "error", detail);
+    return { ok: false as const, accountId, error: detail };
+  }
 }

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
-import { connectAccount, testAccount } from "@/lib/somban.functions";
+import { connectAccount, geminiSignInUrl, testAccount } from "@/lib/somban.functions";
 
 import {
   AGENT_COLORS,
@@ -26,7 +26,7 @@ type ProviderDef = {
 };
 const AI: ProviderDef[] = [
   { id: "claude", hint: "API key ពី console.anthropic.com", placeholder: "sk-ant-…" },
-  { id: "gemini", hint: "API key ពី Google AI Studio", placeholder: "AIza…" },
+  { id: "gemini", hint: "ចូលដោយ Google ឬ API key ពី AI Studio", placeholder: "AIza…" },
   { id: "openai", hint: "API key ពី platform.openai.com", placeholder: "sk-…" },
   {
     id: "gateway",
@@ -179,11 +179,12 @@ function ProviderCard({ def }: { def: ProviderDef }) {
       <div className="flex h-10 items-center gap-2 px-3">
         <span className="font-semibold">{PROVIDER_NAMES[def.id]}</span>
         <span className="truncate text-muted-foreground">{def.hint}</span>
+        {def.id === "gemini" && <GeminiGoogleButton />}
         <button
           onClick={() => setOpen((o) => !o)}
-          className="ml-auto h-6 shrink-0 rounded-md border bg-secondary px-2 hover:bg-accent"
+          className={`h-6 shrink-0 ${def.id === "gemini" ? "" : "ml-auto"} rounded-md border bg-secondary px-2 hover:bg-accent`}
         >
-          {open ? "បោះបង់" : "ភ្ជាប់"}
+          {open ? "បោះបង់" : def.id === "gemini" ? "ប្រើ API key" : "ភ្ជាប់"}
         </button>
       </div>
       {connected.map((a) => (
@@ -264,6 +265,55 @@ function ProviderCard({ def }: { def: ProviderDef }) {
         </form>
       )}
     </div>
+  );
+}
+
+/** Opens Google's consent screen in a new tab; the account appears here once it is granted. */
+function GeminiGoogleButton() {
+  async function start() {
+    // Opened before the server call so the browser treats it as the person's own click.
+    const tab = window.open("", "_blank");
+    const r = await geminiSignInUrl({ data: { origin: window.location.origin } }).catch(() => null);
+    if (r?.ok) {
+      if (tab) tab.location.href = r.url;
+      else window.location.href = r.url;
+      return;
+    }
+    tab?.close();
+    toast.error(
+      r?.error === "not_configured"
+        ? "Sign in with Google មិនទាន់រួចរាល់ទេ៖ ត្រូវដាក់ Google Client ID ជាមុន។"
+        : "បើក Google មិនបានទេ។",
+    );
+  }
+  // Colors and logo follow Google's sign-in branding rules, not the app palette.
+  return (
+    <button
+      type="button"
+      onClick={start}
+      className="ml-auto inline-flex h-7 shrink-0 items-center rounded-md border px-2.5 text-[12.5px] font-medium"
+      style={{ backgroundColor: "#131314", borderColor: "#8E918F", color: "#E3E3E3" }}
+    >
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" className="mr-2">
+        <path
+          fill="#4285F4"
+          d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+        />
+        <path
+          fill="#34A853"
+          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+        />
+        <path
+          fill="#EA4335"
+          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+        />
+      </svg>
+      Sign in with Google
+    </button>
   );
 }
 
