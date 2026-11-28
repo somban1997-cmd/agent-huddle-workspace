@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
+import { cleanKey } from "./account-keys";
 import { decryptSecret, encryptSecret } from "./crypto.server";
 
 export type AccountRow = {
@@ -45,7 +46,9 @@ export async function createAccount(
     hint?: string;
   },
 ) {
-  const key = input.apiKey.trim();
+  const key = cleanKey(input.apiKey);
+  // Encrypt first: if it cannot be stored safely, no account without a key is left behind.
+  const enc = await encryptSecret(key);
   const { data: account, error } = await supabaseAdmin
     .from("ai_accounts")
     .insert({
@@ -63,7 +66,6 @@ export async function createAccount(
     .select("id")
     .single();
   if (error || !account) throw new Error("រក្សាទុក account មិនបានទេ។");
-  const enc = await encryptSecret(key);
   const { error: secretError } = await supabaseAdmin
     .from("account_secrets")
     .insert({ account_id: account.id, user_id: userId, ...enc });

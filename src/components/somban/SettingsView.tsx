@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Loader2, Plus } from "lucide-react";
+import { ExternalLink, Loader2, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
+import { KEY_HELP, cleanKey, explainFailure, keyProblem } from "@/lib/account-keys";
 import { connectAccount, geminiSignInUrl, testAccount } from "@/lib/somban.functions";
 
 import {
@@ -126,6 +127,7 @@ function ProviderCard({ def }: { def: ProviderDef }) {
   const qc = useQueryClient();
   const connected = (useAccounts().data ?? []).filter((a) => a.provider === def.id);
   const [open, setOpen] = useState(false);
+  const help = KEY_HELP[def.id];
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("https://openrouter.ai/api/v1");
@@ -134,37 +136,48 @@ function ProviderCard({ def }: { def: ProviderDef }) {
 
   async function connect(e: React.FormEvent): Promise<void> {
     e.preventDefault();
-    if (apiKey.trim().length < 8) return void toast.error("សូមបញ្ចូល API key។");
+    const key = cleanKey(apiKey);
+    const problem = keyProblem(def.id, key);
+    if (problem) return void toast.error(problem);
     setBusy("new");
     try {
       const r = await connectAccount({
         data: {
           provider: def.id as never,
           label: label.trim(),
-          apiKey: apiKey.trim(),
+          apiKey: key,
           ...(def.baseUrl ? { baseUrl } : {}),
           ...(def.projectId && projectId.trim() ? { projectId: projectId.trim() } : {}),
         },
       });
       if (r.ok) toast.success(`${PROVIDER_NAMES[def.id]} បានភ្ជាប់ហើយ។`);
-      else toast.error(`បានរក្សាទុក តែ Test បរាជ័យ៖ ${r.error}`);
-      setApiKey("");
-      setLabel("");
-      setOpen(false);
-    } catch {
-      toast.error("ភ្ជាប់មិនបានទេ។ សូមពិនិត្យ key ម្តងទៀត។");
+      else {
+        const why = explainFailure(def.id, r.error) ?? r.error;
+        toast.error(r.saved ? `បានរក្សាទុក តែ Test បរាជ័យ៖ ${why}` : `ភ្ជាប់មិនបាន៖ ${why}`);
+      }
+      // A key that was not stored stays in the form so it can be tried again.
+      if (r.saved) {
+        setApiKey("");
+        setLabel("");
+        setOpen(false);
+      }
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "";
+      toast.error(
+        explainFailure(def.id, detail) ?? "ភ្ជាប់ទៅ server មិនបានទេ។ សូម reload រួចសាកម្តងទៀត។",
+      );
     }
     setBusy(null);
     qc.invalidateQueries({ queryKey: ["accounts"] });
   }
   async function test(id: string) {
     setBusy(id);
-    const r = await testAccount({ data: { accountId: id } }).catch(() => ({
+    const r = await testAccount({ data: { accountId: id } }).catch((err: unknown) => ({
       ok: false as const,
-      error: "",
+      error: err instanceof Error ? err.message : "ភ្ជាប់ទៅ server មិនបានទេ។",
     }));
     if (r.ok) toast.success("Test ជោគជ័យ។");
-    else toast.error(`Test បរាជ័យ៖ ${r.error}`);
+    else toast.error(`Test បរាជ័យ៖ ${explainFailure(def.id, r.error) ?? r.error}`);
     setBusy(null);
     qc.invalidateQueries({ queryKey: ["accounts"] });
   }
@@ -184,7 +197,7 @@ function ProviderCard({ def }: { def: ProviderDef }) {
         >
           {def.hint}
         </span>
-        {def.id === "gemini" && <GeminiGoogleButton />}
+        {def.id === "gemini" && <GeminiGoogleButton onUnavailable={() => setOpen(true)} />}
         <button
           onClick={() => setOpen((o) => !o)}
           className={`h-6 shrink-0 ${def.id === "gemini" ? "" : "ml-auto"} rounded-md border bg-secondary px-2 hover:bg-accent`}
@@ -222,14 +235,32 @@ function ProviderCard({ def }: { def: ProviderDef }) {
             </button>
           </div>
           {a.status === "error" && a.status_detail && (
-            <div className="w-full pb-1 font-mono text-[11px] break-all text-destructive">
-              {a.status_detail}
+            <div className="w-full pb-1 text-destructive">
+              {explainFailure(a.provider, a.status_detail)}
+              <div className="font-mono text-[11px] break-all opacity-80">{a.status_detail}</div>
             </div>
           )}
         </div>
       ))}
       {open && (
         <form onSubmit={connect} className="grid gap-2 border-t bg-sunken p-3 sm:grid-cols-2">
+          {help && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <ol className="list-decimal space-y-0.5 pl-5 text-muted-foreground">
+                {help.steps.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ol>
+              <a
+                href={help.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-primary hover:underline"
+              >
+                <ExternalLink className="size-3.5" /> យក API key
+              </a>
+            </div>
+          )}
           <input
             className="field"
             value={label}
@@ -274,7 +305,7 @@ function ProviderCard({ def }: { def: ProviderDef }) {
 }
 
 /** Opens Google's consent screen in a new tab; the account appears here once it is granted. */
-function GeminiGoogleButton() {
+function GeminiGoogleButton({ onUnavailable }: { onUnavailable: () => void }) {
   async function start() {
     // Opened before the server call so the browser treats it as the person's own click.
     const tab = window.open("", "_blank");
@@ -287,9 +318,11 @@ function GeminiGoogleButton() {
     tab?.close();
     toast.error(
       r?.error === "not_configured"
-        ? "Sign in with Google មិនទាន់រួចរាល់ទេ៖ ត្រូវដាក់ Google Client ID ជាមុន។"
-        : "បើក Google មិនបានទេ។",
+        ? "Sign in with Google មិនទាន់រួចរាល់ទេ។ សូមប្រើ API key ខាងក្រោមជំនួសវិញ។"
+        : "បើក Google មិនបានទេ។ អាចប្រើ API key ខាងក្រោម។",
     );
+    // The key form works without any Google setup, so offer it right away.
+    onUnavailable();
   }
   // Colors and logo follow Google's sign-in branding rules, not the app palette.
   return (

@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+import { cleanKey, keyProblem } from "./account-keys";
+
 const id = z.string().uuid();
 
 export const connectAccount = createServerFn({ method: "POST" })
@@ -17,15 +19,23 @@ export const connectAccount = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const { createAccount } = await import("./accounts.server");
-    const accountId = await createAccount(context.userId, {
-      provider: data.provider,
-      label: data.label,
-      apiKey: data.apiKey,
-      baseUrl: data.baseUrl,
-      extra: data.projectId ? { project_id: data.projectId } : {},
-    });
-    return runTest(context.userId, accountId);
+    const problem = keyProblem(data.provider, cleanKey(data.apiKey));
+    if (problem) return { ok: false as const, saved: false, error: problem };
+    let accountId: string;
+    try {
+      const { createAccount } = await import("./accounts.server");
+      accountId = await createAccount(context.userId, {
+        provider: data.provider,
+        label: data.label,
+        apiKey: data.apiKey,
+        baseUrl: data.baseUrl,
+        extra: data.projectId ? { project_id: data.projectId } : {},
+      });
+    } catch (e) {
+      // Says why the key was not stored instead of a general failure that blames the key.
+      return { ok: false as const, saved: false, error: e instanceof Error ? e.message : "error" };
+    }
+    return { saved: true, ...(await runTest(context.userId, accountId)) };
   });
 
 async function runTest(userId: string, accountId: string) {
