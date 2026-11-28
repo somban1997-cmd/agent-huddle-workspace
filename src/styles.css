@@ -70,78 +70,123 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-panel: var(--panel);
+  --color-sunken: var(--sunken);
+  --color-selected: var(--selected);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-green: var(--green);
+  --color-green-soft: var(--green-soft);
+  --color-red-soft: var(--red-soft);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-primary-soft: var(--primary-soft);
+  --color-status: var(--status);
+  --color-status-foreground: var(--status-foreground);
+  --font-sans:
+    "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui,
+    "Noto Sans Khmer", sans-serif;
+  --font-mono:
+    "Cascadia Code", "Cascadia Mono", Consolas, SFMono-Regular, "Noto Sans Khmer", monospace;
 }
 
+/* Somban follows Rex Desk's console look: dark first, tonal steps and hairlines, one blue accent. */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --radius: 0.375rem;
+  --background: oklch(0.975 0.003 250);
+  --foreground: oklch(0.25 0.01 255);
+  --panel: oklch(1 0 0);
+  --sunken: oklch(0.975 0.003 250);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.25 0.01 255);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
+  --popover-foreground: oklch(0.25 0.01 255);
+  --primary: oklch(0.54 0.18 258);
+  --primary-foreground: oklch(1 0 0);
+  --primary-soft: oklch(0.95 0.04 235);
+  --secondary: oklch(0.955 0.005 250);
+  --secondary-foreground: oklch(0.25 0.01 255);
+  --muted: oklch(0.955 0.005 250);
+  --muted-foreground: oklch(0.49 0.02 255);
+  --accent: oklch(0.945 0.006 250);
+  --accent-foreground: oklch(0.25 0.01 255);
+  --selected: oklch(0.95 0.04 235);
+  --destructive: oklch(0.54 0.2 25);
+  --destructive-foreground: oklch(1 0 0);
+  --red-soft: oklch(0.95 0.03 25);
+  --amber: oklch(0.53 0.12 80);
+  --amber-soft: oklch(0.97 0.07 100);
+  --green: oklch(0.52 0.14 150);
+  --green-soft: oklch(0.96 0.06 150);
+  --violet: oklch(0.55 0.21 295);
+  --violet-soft: oklch(0.96 0.03 310);
+  --border: oklch(0.87 0.012 250);
+  --input: oklch(0.87 0.012 250);
+  --ring: oklch(0.54 0.18 258);
+  --status: oklch(0.54 0.18 258);
+  --status-foreground: oklch(1 0 0);
+  --chart-1: oklch(0.54 0.18 258);
+  --chart-2: oklch(0.52 0.14 150);
+  --chart-3: oklch(0.53 0.12 80);
+  --chart-4: oklch(0.55 0.21 295);
+  --chart-5: oklch(0.54 0.2 25);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.25 0.01 255);
+  --sidebar-primary: oklch(0.54 0.18 258);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.945 0.006 250);
+  --sidebar-accent-foreground: oklch(0.25 0.01 255);
+  --sidebar-border: oklch(0.87 0.012 250);
+  --sidebar-ring: oklch(0.54 0.18 258);
 }
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.279 0.041 260.031);
-  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
+  --background: oklch(0.21 0.01 264);
+  --foreground: oklch(0.93 0.004 250);
+  --panel: oklch(0.24 0.012 264);
+  --sunken: oklch(0.19 0.008 264);
+  --card: oklch(0.24 0.012 264);
+  --card-foreground: oklch(0.93 0.004 250);
+  --popover: oklch(0.275 0.013 262);
+  --popover-foreground: oklch(0.93 0.004 250);
+  --primary: oklch(0.66 0.17 262);
+  --primary-foreground: oklch(0.99 0 0);
+  --primary-soft: oklch(0.66 0.17 262 / 15%);
+  --secondary: oklch(0.275 0.013 262);
+  --secondary-foreground: oklch(0.93 0.004 250);
+  --muted: oklch(0.275 0.013 262);
+  --muted-foreground: oklch(0.71 0.022 258);
+  --accent: oklch(0.29 0.015 262);
+  --accent-foreground: oklch(0.93 0.004 250);
+  --selected: oklch(0.3 0.04 262);
+  --destructive: oklch(0.66 0.21 26);
+  --destructive-foreground: oklch(0.99 0 0);
+  --red-soft: oklch(0.66 0.21 26 / 13%);
+  --amber: oklch(0.76 0.16 78);
+  --amber-soft: oklch(0.76 0.16 78 / 12%);
+  --green: oklch(0.7 0.17 146);
+  --green-soft: oklch(0.7 0.17 146 / 13%);
+  --violet: oklch(0.73 0.13 300);
+  --violet-soft: oklch(0.73 0.13 300 / 14%);
+  --border: oklch(0.315 0.016 262);
+  --input: oklch(0.315 0.016 262);
+  --ring: oklch(0.66 0.17 262);
+  --status: oklch(0.33 0.09 264);
+  --status-foreground: oklch(0.92 0.03 262);
+  --chart-1: oklch(0.66 0.17 262);
+  --chart-2: oklch(0.7 0.17 146);
+  --chart-3: oklch(0.76 0.16 78);
+  --chart-4: oklch(0.73 0.13 300);
+  --chart-5: oklch(0.66 0.21 26);
+  --sidebar: oklch(0.24 0.012 264);
+  --sidebar-foreground: oklch(0.93 0.004 250);
+  --sidebar-primary: oklch(0.66 0.17 262);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.29 0.015 262);
+  --sidebar-accent-foreground: oklch(0.93 0.004 250);
+  --sidebar-border: oklch(0.315 0.016 262);
+  --sidebar-ring: oklch(0.66 0.17 262);
 }
 
 @layer base {
@@ -152,5 +197,44 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
   }
+
+  ::selection {
+    background-color: var(--primary-soft);
+  }
+}
+
+/* Dense console controls shared across the workspace. */
+@utility field {
+  height: 28px;
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background-color: var(--sunken);
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--foreground);
+  outline: none;
+  &:focus {
+    border-color: var(--primary);
+  }
+}
+
+@utility label-caps {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+@utility tag {
+  display: inline-flex;
+  height: 18px;
+  align-items: center;
+  border-radius: 9px;
+  padding: 0 7px;
+  font-size: 11px;
+  white-space: nowrap;
 }

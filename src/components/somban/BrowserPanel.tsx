@@ -1,0 +1,212 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Hand, Loader2, Plus, Power, X } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { browserState, browserTab } from "@/lib/somban.functions";
+
+import { AGENT_COLORS, PROVIDER_NAMES, ui, useAccounts, useAgents } from "./data";
+
+export function BrowserPanel() {
+  const qc = useQueryClient();
+  const agents = useAgents().data ?? [];
+  const services = (useAccounts().data ?? []).filter(
+    (a) => a.provider === "browserbase" || a.provider === "steel",
+  );
+  const [switchTo, setSwitchTo] = useState<string | undefined>();
+  const state = useQuery({
+    queryKey: ["browser", switchTo],
+    queryFn: () => browserState({ data: switchTo ? { switchTo } : {} }),
+    refetchInterval: 5000,
+    enabled: services.length > 0,
+  });
+  const [active, setActive] = useState<string | null>(null);
+  const [url, setUrl] = useState("");
+  const [control, setControl] = useState(false);
+  const [working, setWorking] = useState(false);
+
+  const tabs = state.data?.ok ? state.data.tabs : [];
+  const current = tabs.find((t) => t.id === active) ?? tabs[0];
+
+  async function act(input: Parameters<typeof browserTab>[0]["data"]) {
+    setWorking(true);
+    const r = await browserTab({ data: input }).catch(() => ({
+      ok: false as const,
+      error: "",
+      needsAccount: false,
+    }));
+    if (!r.ok) toast.error(r.error || "Browser ធ្វើមិនបានទេ។");
+    setWorking(false);
+    qc.invalidateQueries({ queryKey: ["browser"] });
+    qc.invalidateQueries({ queryKey: ["activity"] });
+  }
+
+  return (
+    <section className="flex w-full min-w-0 flex-col bg-background md:w-[46%] md:shrink-0">
+      <header className="flex h-[34px] shrink-0 items-center gap-1.5 border-b bg-panel pr-1.5 pl-3">
+        <span className="font-semibold">Browser</span>
+        {services.length > 1 ? (
+          <select
+            className="field h-6 w-auto"
+            value={switchTo ?? ""}
+            onChange={(e) => setSwitchTo(e.target.value || undefined)}
+          >
+            <option value="">សេវា</option>
+            {services.map((s) => (
+              <option key={s.id} value={s.id}>
+                {PROVIDER_NAMES[s.provider]}
+              </option>
+            ))}
+          </select>
+        ) : (
+          state.data?.ok && (
+            <span className="tag bg-green-soft text-green">
+              {PROVIDER_NAMES[state.data.provider]}
+            </span>
+          )
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            onClick={() => setControl((c) => !c)}
+            className={`flex h-6 items-center gap-1 rounded-md px-2 ${control ? "bg-amber-soft text-amber" : "border bg-panel hover:bg-accent"}`}
+            title="ចូលបញ្ជាដោយខ្លួនឯង ពេលត្រូវ login ឬដោះ captcha"
+          >
+            <Hand className="size-3.5" /> {control ? "អ្នកកំពុងបញ្ជា" : "ចូលបញ្ជា"}
+          </button>
+          <button
+            title="បិទ browser (login នៅរក្សាទុក)"
+            aria-label="បិទ browser"
+            onClick={() =>
+              window.confirm("បិទ browser? Login របស់អ្នកនៅរក្សាទុក។") && act({ op: "end" })
+            }
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
+          >
+            <Power className="size-3.5" />
+          </button>
+          <button
+            aria-label="លាក់"
+            onClick={() => ui.set({ browser: false })}
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      </header>
+
+      {services.length === 0 ? (
+        <Empty text="ភ្ជាប់ Browserbase ឬ Steel ជាមុន ដើម្បីបើក browser លើ cloud។">
+          <button
+            onClick={() => ui.set({ view: "settings" })}
+            className="mt-3 h-7 rounded-md bg-primary px-3 text-primary-foreground"
+          >
+            បើក Settings
+          </button>
+        </Empty>
+      ) : state.isLoading ? (
+        <Empty text="កំពុងបើក browser…">
+          <Loader2 className="mt-3 size-4 animate-spin" />
+        </Empty>
+      ) : !state.data?.ok ? (
+        <Empty text={state.data?.error || "បើក browser មិនបានទេ។"}>
+          <button
+            onClick={() => state.refetch()}
+            className="mt-3 h-7 rounded-md border bg-panel px-3 hover:bg-accent"
+          >
+            ព្យាយាមម្តងទៀត
+          </button>
+        </Empty>
+      ) : (
+        <>
+          <div className="flex h-[34px] shrink-0 items-stretch overflow-x-auto border-b bg-sunken">
+            {tabs.map((t) => {
+              const agent = agents.find((a) => a.id === t.agentId);
+              return (
+                <div
+                  key={t.id}
+                  className={`flex max-w-52 shrink-0 items-center gap-1.5 border-r pr-1 pl-2.5 ${t.id === current?.id ? "bg-panel" : "text-muted-foreground"}`}
+                >
+                  <button
+                    onClick={() => setActive(t.id)}
+                    className="flex min-w-0 items-center gap-1.5"
+                  >
+                    <span className="tag shrink-0 gap-1 bg-secondary">
+                      <span
+                        className={`size-1.5 rounded-full ${agent ? (AGENT_COLORS[agent.color] ?? "bg-primary") : "bg-muted-foreground"}`}
+                      />
+                      {agent?.name ?? (t.label || "ខ្ញុំ")}
+                    </span>
+                    <span className="truncate">{t.title || t.url}</span>
+                  </button>
+                  <button
+                    aria-label="បិទ tab"
+                    disabled={working}
+                    onClick={() => act({ op: "close", targetId: t.id })}
+                    className="flex size-5 shrink-0 items-center justify-center rounded hover:bg-accent"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <form
+            className="flex shrink-0 gap-1.5 border-b bg-panel p-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!url.trim()) return;
+              void act({ op: "open", url: url.trim() });
+              setUrl("");
+            }}
+          >
+            <input
+              className="field font-mono"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="វាយអាសយដ្ឋាន រួចបើក tab ថ្មី"
+            />
+            <button
+              disabled={working}
+              aria-label="បើក tab ថ្មី"
+              className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-50"
+            >
+              {working ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Plus className="size-3.5" />
+              )}
+            </button>
+          </form>
+          <div className="relative min-h-0 flex-1 bg-sunken">
+            {current ? (
+              <iframe
+                key={current.id}
+                src={current.liveUrl}
+                title={current.title}
+                className="size-full border-0"
+                sandbox="allow-same-origin allow-scripts allow-forms"
+                allow="clipboard-read; clipboard-write"
+              />
+            ) : (
+              <Empty text="មិនមាន tab ទេ។ បើកមួយខាងលើ។" />
+            )}
+            {current && !control && (
+              <div
+                className="absolute inset-0"
+                title="កំពុងមើលតែប៉ុណ្ណោះ — ចុច «ចូលបញ្ជា» ដើម្បីប្រើដោយខ្លួនឯង"
+              />
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Empty({ text, children }: { text: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center p-6 text-center text-muted-foreground">
+      <p className="max-w-xs">{text}</p>
+      {children}
+    </div>
+  );
+}
