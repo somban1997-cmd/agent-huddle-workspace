@@ -1,5 +1,16 @@
 export type PreviewTab = { id: string; url: string };
 
+export function previewOwner(
+  tab: { agentId: string | null; label: string },
+  agents: { id: string; name: string }[],
+) {
+  const agent = agents.find((item) => item.id === tab.agentId);
+  if (agent) return { kind: "agent" as const, name: agent.name };
+  if (tab.agentId) return { kind: "agent" as const, name: tab.label || "Agent" };
+  if (tab.label) return { kind: "person" as const, name: tab.label };
+  return { kind: "unknown" as const, name: "មិនស្គាល់អ្នកបើក" };
+}
+
 /** Preserve an explicit selection; otherwise show the newest website rather than a startup tab. */
 export function selectPreviewTab<T extends PreviewTab>(
   tabs: T[],

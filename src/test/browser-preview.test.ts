@@ -1,5 +1,24 @@
 import { expect, it } from "vitest";
-import { previewUrl, selectPreviewTab } from "@/lib/browser-preview";
+import { previewOwner, previewUrl, selectPreviewTab } from "@/lib/browser-preview";
+
+it("attributes an agent tab to its agent even when the saved label is stale", () => {
+  expect(previewOwner({ agentId: "ceo", label: "old" }, [{ id: "ceo", name: "Ceo" }])).toEqual({
+    kind: "agent",
+    name: "Ceo",
+  });
+});
+it("retains agent attribution when the agent list has not loaded", () => {
+  expect(previewOwner({ agentId: "hr", label: "Hr" }, [])).toEqual({ kind: "agent", name: "Hr" });
+});
+it("does not attribute an unlabelled provider tab to the person", () => {
+  expect(previewOwner({ agentId: null, label: "" }, []).kind).toBe("unknown");
+});
+it("retains explicit person attribution", () => {
+  expect(previewOwner({ agentId: null, label: "person" }, [])).toEqual({
+    kind: "person",
+    name: "person",
+  });
+});
 
 const tabs = [
   { id: "startup", url: "about:blank" },

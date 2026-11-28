@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { browserState, browserTab } from "@/lib/somban.functions";
-import { selectPreviewTab } from "@/lib/browser-preview";
+import { previewOwner, selectPreviewTab } from "@/lib/browser-preview";
 import { Button } from "@/components/ui/button";
 
 import { AGENT_COLORS, PROVIDER_NAMES, ui, useAccounts, useAgents } from "./data";
@@ -148,26 +148,29 @@ export function BrowserPanel() {
           <div className="flex h-[34px] shrink-0 items-stretch overflow-x-auto border-b bg-sunken">
             {tabs.map((t) => {
               const agent = agents.find((a) => a.id === t.agentId);
+              const owner = previewOwner(t, agents);
               return (
                 <div
                   key={t.id}
                   className={`flex max-w-52 shrink-0 items-center gap-1.5 border-r pr-1 pl-2.5 ${t.id === current?.id ? "bg-panel" : "text-muted-foreground"}`}
                 >
-                  <button
+                  <Button
+                    variant="ghost"
+                    title={`${owner.name} · ${t.title || t.url}`}
                     onClick={() => {
                       setActive(t.id);
                       setDisconnected(false);
                     }}
-                    className="flex min-w-0 items-center gap-1.5"
+                    className="h-full min-w-0 gap-1.5 rounded-none px-0 text-xs"
                   >
-                    <span className="tag shrink-0 gap-1 bg-secondary">
+                    <span className="tag min-w-0 max-w-28 gap-1 bg-secondary">
                       <span
                         className={`size-1.5 rounded-full ${agent ? (AGENT_COLORS[agent.color] ?? "bg-primary") : "bg-muted-foreground"}`}
                       />
-                      {agent?.name ?? (t.label || "ខ្ញុំ")}
+                      <span className="truncate">{owner.name}</span>
                     </span>
                     <span className="truncate">{t.title || t.url}</span>
-                  </button>
+                  </Button>
                   <button
                     aria-label="បិទ tab"
                     disabled={working}
@@ -180,6 +183,12 @@ export function BrowserPanel() {
               );
             })}
           </div>
+          {current && (
+            <div className="flex min-w-0 items-center gap-2 border-b bg-panel px-2.5 py-1 text-xs">
+              <span className="shrink-0 text-muted-foreground">អ្នកបើក tab៖</span>
+              <span className="truncate font-semibold">{previewOwner(current, agents).name}</span>
+            </div>
+          )}
           <form
             className="flex shrink-0 gap-1.5 border-b bg-panel p-1.5"
             onSubmit={(e) => {
