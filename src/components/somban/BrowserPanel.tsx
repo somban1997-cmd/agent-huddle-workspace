@@ -35,10 +35,12 @@ import {
   useChats,
   useMeetings,
   useMessages,
+  useTasks,
   useUi,
 } from "./data";
 import { sendToChat } from "./runner";
 import { BrowserLiveView } from "./BrowserLiveView";
+import { Approval } from "./ChatPane";
 
 export function BrowserPanel() {
   const qc = useQueryClient();
@@ -400,6 +402,8 @@ function AgentBar() {
   const chats = useChats().data ?? [];
   const agents = useAgents().data ?? [];
   const meetings = useMeetings().data ?? [];
+  // An agent waiting for a yes must not be stuck behind the browser.
+  const waiting = (useTasks().data ?? []).filter((t) => t.status === "needs_approval");
   const [picked, setPicked] = useState<string | null>(null);
   const [text, setText] = useState("");
   const open = panes.filter((id) => chats.some((c) => c.id === id));
@@ -415,6 +419,13 @@ function AgentBar() {
 
   return (
     <div className={`shrink-0 border-t bg-panel p-1.5 ${open.length ? "md:hidden" : ""}`}>
+      {waiting.length > 0 && (
+        <div className="-mx-1.5 max-h-40 overflow-y-auto">
+          {waiting.map((t) => (
+            <Approval key={t.id} task={t} agents={agents} />
+          ))}
+        </div>
+      )}
       <LastLine chatId={chat.id} working={working} />
       <form
         className="flex items-center gap-1.5"
