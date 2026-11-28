@@ -1,0 +1,100 @@
+import { pickDefaultModel } from "./rules";
+
+export const AUTO_MODEL = "auto";
+export type ModelTask = "general" | "writing" | "coding" | "reasoning" | "video";
+export const TASK_LABELS: Record<ModelTask, string> = {
+  general: "ការងារទូទៅ",
+  writing: "សរសេរមាតិកា",
+  coding: "សរសេរកូដ",
+  reasoning: "វិភាគ និងរៀបចំផែនការ",
+  video: "បង្កើតវីដេអូ",
+};
+
+/** Only text-output models supported by the current provider adapters can be dispatched. */
+export function isTextModel(model: string): boolean {
+  return !/embedding|rerank|moderation|whisper|tts|transcrib|realtime|audio|image|imagen|dall-e|sora|veo|video|diffusion|flux|stable-diffusion|instruct/i.test(
+    model,
+  );
+}
+
+function explicitTask(text: string): ModelTask | null {
+  const value = text.toLowerCase();
+  // A video script or storyboard is writing, not rendering a video file.
+  if (/\b(script|storyboard|caption)\b|ស្គ្រីប|សាច់រឿង|សេណារីយ៉ូ/.test(value)) return "writing";
+  if (
+    /(?:create|generate|render|make|produce)[\s\S]{0,60}(?:video|clip)|(?:video|clip)[\s\S]{0,30}(?:generation|rendering)|(?:បង្កើត|ផលិត|ធ្វើ)[\s\S]{0,30}វីដេអូ/.test(
+      value,
+    )
+  )
+    return "video";
+  if (/\b(code|coding|debug|program|typescript|javascript|python|sql)\b|សរសេរកូដ|កែកូដ/.test(value))
+    return "coding";
+  if (
+    /\b(analy[sz]e|analysis|strategy|reasoning|math|plan|report)\b|វិភាគ|យុទ្ធសាស្ត្រ|ផែនការ|របាយការណ៍/.test(
+      value,
+    )
+  )
+    return "reasoning";
+  if (
+    /\b(write|writer|ghostwriter|godwriter|copywriting|article|blog|story|post)\b|សរសេរ|អត្ថបទ|មាតិកា/.test(
+      value,
+    )
+  )
+    return "writing";
+  return null;
+}
+
+export function detectModelTask(task: string, instructions = ""): ModelTask {
+  return explicitTask(task) ?? explicitTask(instructions) ?? "general";
+}
+
+const PREFERENCES: Record<Exclude<ModelTask, "video">, RegExp[]> = {
+  writing: [/sonnet/i, /gemini.*pro/i, /gpt-5(?:\.|$)/i, /gpt-4\.1/i, /opus/i, /flash/i],
+  coding: [/codex/i, /sonnet/i, /gpt-5/i, /deepseek.*coder|qwen.*coder/i, /gemini.*pro/i],
+  reasoning: [
+    /opus/i,
+    /gemini.*pro/i,
+    /(?:^|\/)o[134](?:-|$)/i,
+    /gpt-5/i,
+    /deepseek.*r1/i,
+    /sonnet/i,
+  ],
+  general: [/flash/i, /haiku/i, /mini/i, /sonnet/i, /gpt-5/i],
+};
+
+export type ModelSelection = { model: string; task: ModelTask; automatic: boolean };
+
+/** No invented model IDs, cross-account switching, or additional paid routing calls. */
+export function selectModel(input: {
+  configured: string;
+  provider: string;
+  models: string[];
+  task: string;
+  instructions?: string;
+}): ModelSelection {
+  const task = detectModelTask(input.task, input.instructions);
+  if (task === "video") {
+    throw new Error(
+      "Somban មិនទាន់អាចបង្កើតឯកសារវីដេអូបានទេ។ អាចសរសេរស្គ្រីប និង storyboard បាន ប៉ុន្តែការបង្កើតវីដេអូត្រូវការសេវាវីដេអូដែលមិនទាន់បានភ្ជាប់។",
+    );
+  }
+  if (input.configured !== AUTO_MODEL) {
+    if (!input.configured || !isTextModel(input.configured)) {
+      throw new Error("Model នេះមិនគាំទ្រ chat ទេ។ សូមជ្រើស Auto ឬ model សម្រាប់អត្ថបទ។");
+    }
+    return { model: input.configured, task, automatic: false };
+  }
+  const models = [...new Set(input.models)]
+    .filter(isTextModel)
+    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+  for (const preference of PREFERENCES[task]) {
+    const model = models.find((m) => preference.test(m));
+    if (model) return { model, task, automatic: true };
+  }
+  const model = pickDefaultModel(input.provider, models);
+  if (!model)
+    throw new Error(
+      "មិនទាន់មានបញ្ជី model សម្រាប់ Auto ទេ។ សូមចុច Test លើ account ក្នុង Settings ជាមុន។",
+    );
+  return { model, task, automatic: true };
+}

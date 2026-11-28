@@ -8,7 +8,10 @@
 - [x] Cloud browser beside chat: Browserbase and Steel, agent-labelled tabs, take control, saved logins
 - [x] Emergency stop and activity history
 - [x] Gemini connects with an API key for now (user chose this; Google sign-in for Gemini deferred by the user)
+- [ ] Gemini: Sign in with Google — waiting for the user's Google Client ID and secret, then try it
+- [x] Chat work area, agent selection and mobile navigation
+- [x] Auto model selection per task within the agent's account, retaining manual selection
+- [x] Capability checks for unsupported video generation, chosen-model visibility, and tests
+- [ ] Actual video-file generation — waiting for the user's choice of video service and an account with access
 
-Not yet tried with real keys: live AI replies, a full meeting with report, and the Browserbase/Steel browser.
-- [ ] Gemini: Sign in with Google in Settings → AI Accounts — built; waiting for the user to enter their Google Client ID and secret, then try it
-- [x] Chat work area and message box look better; agent names listed at the message box and selectable to join the work
+Not yet tried with real keys: Auto/live AI replies, a full meeting with report, and the Browserbase/Steel browser. Auto/manual settings were saved and read back through the UI as a test user; 19 tests passed.

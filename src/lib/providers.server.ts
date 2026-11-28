@@ -111,6 +111,23 @@ export async function callModel(
       ),
     };
   }
+  // OpenAI Codex models require Responses rather than Chat Completions.
+  if (a.provider === "openai" && /codex/i.test(model)) {
+    const j = await request(`${openAiBase(a)}/responses`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${a.key}` },
+      body: JSON.stringify({ model, instructions: system, input: prompt, store: false }),
+    });
+    const text = (j.output ?? [])
+      .flatMap((item: any) => item.content ?? [])
+      .filter((item: any) => item.type === "output_text")
+      .map((item: any) => item.text ?? "")
+      .join("");
+    return {
+      text,
+      costUsd: estimateCostUsd(model, j.usage?.input_tokens ?? 0, j.usage?.output_tokens ?? 0),
+    };
+  }
   const j = await request(`${openAiBase(a)}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${a.key}` },

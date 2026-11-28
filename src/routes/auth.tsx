@@ -8,6 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { title: "ចូល Somban" },
       { name: "description", content: "ចូល Somban ដោយ account Google របស់អ្នក។" },
       { property: "og:title", content: "ចូល Somban" },

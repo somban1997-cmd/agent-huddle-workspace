@@ -9,6 +9,8 @@ import { GoogleButton } from "./auth";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { title: "Somban — កន្លែងធ្វើការសម្រាប់ agent AI" },
       {
         name: "description",

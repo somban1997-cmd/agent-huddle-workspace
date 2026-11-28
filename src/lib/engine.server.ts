@@ -5,7 +5,8 @@ import type { Database } from "@/integrations/supabase/types";
 
 import { loadAccount, toProvider } from "./accounts.server";
 import * as browser from "./browser.server";
-import { callModel } from "./providers.server";
+import { selectModel, TASK_LABELS, type ModelSelection } from "./model-selection";
+import { callModel, listModels } from "./providers.server";
 import {
   decideAction,
   describeAction,
@@ -91,6 +92,7 @@ function systemPrompt(o: {
           ? "\nSmall actions run at once. Big actions, clicks and typing wait for the person's approval."
           : "\nYou are trusted to decide and carry out everything yourself."),
     "Reply in the language the person uses. Write only your own message, without your name in front.",
+    "Somban supports text replies and the listed actions only. It cannot render image, audio or video files. Never claim to have generated a video or invent a download link; you can write scripts and storyboards instead.",
   ];
   return parts.filter(Boolean).join("\n\n");
 }
@@ -155,6 +157,40 @@ async function loadAgents(ctx: Ctx, ids: string[]): Promise<Agent[]> {
   return (data ?? []) as Agent[];
 }
 
+async function modelForAgent(ctx: Ctx, agent: Agent, task: string) {
+  if (!agent.account_id) throw new Error(`${agent.name} មិនទាន់មាន account ទេ។`);
+  const { account, key } = await loadAccount(ctx.userId, agent.account_id);
+  const provider = toProvider(account, key);
+  const cached = account.extra["models"];
+  const models = Array.isArray(cached)
+    ? cached.filter((m): m is string => typeof m === "string")
+    : [];
+  // Old accounts can discover their catalog without the person having to re-connect.
+  const available =
+    agent.model === "auto" && models.length === 0 ? await listModels(provider) : models;
+  const selection = selectModel({
+    configured: agent.model,
+    provider: account.provider,
+    models: available,
+    task,
+    instructions: agent.instructions,
+  });
+  return { provider, selection };
+}
+
+async function recordSelection(
+  ctx: Ctx,
+  agent: Agent,
+  selection: ModelSelection,
+  chatId: string,
+  meetingId?: string,
+) {
+  if (!selection.automatic) return;
+  const summary = `${agent.name} · Auto → ${selection.model} · ${TASK_LABELS[selection.task]}`;
+  await ctx.supabase.from("messages").insert({ chat_id: chatId, role: "system", content: summary });
+  await log(ctx, { kind: "model_selected", summary, agent, chatId, meetingId });
+}
+
 /** One agent speaks once in a chat. Returns the cost and any teammates it handed work to. */
 export async function runAgentTurn(
   ctx: Ctx,
@@ -176,7 +212,19 @@ export async function runAgentTurn(
   if (!agent.account_id || !agent.model) {
     throw new Error(`${agent.name} មិនទាន់មាន account ឬ model ទេ។`);
   }
-  const { account, key } = await loadAccount(ctx.userId, agent.account_id);
+  const { data: latest } = await ctx.supabase
+    .from("messages")
+    .select("content")
+    .eq("chat_id", o.chatId)
+    .eq("role", "user")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { provider, selection } = await modelForAgent(
+    ctx,
+    agent,
+    latest?.content ?? o.meeting?.topic ?? "",
+  );
   const permission = o.meeting?.permission ?? CHAT_PERMISSION;
   const roleOf = (id: string) => o.meeting?.roles.find((r) => r.agent_id === id)?.role;
   const system = systemPrompt({
@@ -193,8 +241,9 @@ export async function runAgentTurn(
     },
   });
   const prompt = `Conversation so far:\n\n${(await transcript(ctx, o.chatId)) || "(empty)"}\n\nNow write your next message as ${agent.name}.`;
-  const reply = await callModel(toProvider(account, key), agent.model, system, prompt);
+  const reply = await callModel(provider, selection.model, system, prompt);
   const { clean, actions } = parseActions(reply.text);
+  await recordSelection(ctx, agent, selection, o.chatId, o.meeting?.id);
 
   await ctx.supabase.from("messages").insert({
     chat_id: o.chatId,
@@ -358,13 +407,18 @@ export async function finishMeeting(ctx: Ctx, meetingId: string, reason: StopRea
   let cost = 0;
   try {
     if (!writer?.account_id) throw new Error("គ្មាន agent ណាអាចសរសេរ report បានទេ។");
-    const { account, key } = await loadAccount(ctx.userId, writer.account_id);
+    const { provider, selection } = await modelForAgent(
+      ctx,
+      writer,
+      "Write a meeting report and analysis",
+    );
     const r = await callModel(
-      toProvider(account, key),
-      writer.model,
+      provider,
+      selection.model,
       'You write meeting reports. Answer with one JSON object only, no prose and no code fence, shaped as {"summary": string, "causes": string[], "solutions": [{"title": string, "detail": string, "owner": string}], "risks": string[], "takeaways": string[]}. Give 3 to 5 numbered-quality solutions, most important first; "owner" is the participant best placed to do it. Write in the language of the meeting.',
       `Meeting topic: ${m.topic}\nParticipants: ${m.roles.map((x) => `${agents.find((a) => a.id === x.agent_id)?.name} (${x.role})`).join(", ")}\n\nTranscript:\n\n${await transcript(ctx, m.chat_id)}`,
     );
+    await recordSelection(ctx, writer, selection, m.chat_id, m.id);
     cost = r.costUsd;
     const json = r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1);
     const p = JSON.parse(json) as Partial<Report>;

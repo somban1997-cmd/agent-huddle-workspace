@@ -11,7 +11,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { pickDefaultModel, type Permission } from "@/lib/rules";
+import { AUTO_MODEL, isTextModel } from "@/lib/model-selection";
+import { type Permission } from "@/lib/rules";
 
 import {
   AGENT_COLORS,
@@ -77,12 +78,10 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
   const [instructions, setInstructions] = useState(existing?.instructions ?? "");
   const [accountId, setAccountId] = useState(existing?.account_id ?? accounts[0]?.id ?? "");
   const account = accounts.find((a) => a.id === accountId);
-  const models = accountModels(account);
-  const [model, setModel] = useState(
-    existing?.model ?? pickDefaultModel(account?.provider ?? "", models),
-  );
+  const models = accountModels(account).filter(isTextModel);
+  const [model, setModel] = useState(existing?.model || AUTO_MODEL);
   const [color, setColor] = useState(
-    existing?.color ?? COLOR_ORDER[allAgents.length % COLOR_ORDER.length]!,
+    existing?.color ?? COLOR_ORDER[allAgents.length % COLOR_ORDER.length] ?? "blue",
   );
 
   async function save(): Promise<void> {
@@ -122,8 +121,7 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
             value={accountId}
             onChange={(e) => {
               setAccountId(e.target.value);
-              const a = accounts.find((x) => x.id === e.target.value);
-              setModel(pickDefaultModel(a?.provider ?? "", accountModels(a)));
+              setModel(AUTO_MODEL);
             }}
           >
             {accounts.length === 0 && (
@@ -137,13 +135,25 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
           </select>
         </Field>
         <Field label="Model">
-          <input
-            className="field font-mono"
-            list="somban-models"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder="ជ្រើស ឬវាយឈ្មោះ model"
-          />
+          <select
+            className="field mb-2"
+            aria-label="Model"
+            value={model === AUTO_MODEL ? "auto" : "manual"}
+            onChange={(e) => setModel(e.target.value === "auto" ? AUTO_MODEL : (models[0] ?? ""))}
+          >
+            <option value="auto">Auto — ជ្រើសតាមការងារ</option>
+            <option value="manual">ជ្រើស model ដោយខ្លួនឯង</option>
+          </select>
+          {model !== AUTO_MODEL && (
+            <input
+              className="field font-mono"
+              aria-label="ឈ្មោះ model"
+              list="somban-models"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              placeholder="ជ្រើស ឬវាយឈ្មោះ model"
+            />
+          )}
           <datalist id="somban-models">
             {models.map((m) => (
               <option key={m} value={m} />
