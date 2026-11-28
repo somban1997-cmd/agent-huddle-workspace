@@ -33,3 +33,10 @@ export function previewUrl(value: string, provider: "browserbase" | "steel", tar
   }
   return url.toString();
 }
+
+export const ZOOM_MIN = 1;
+export const ZOOM_MAX = 3;
+/** Preview zoom moves in half steps between fit-to-panel and three times that size. */
+export function stepZoom(zoom: number, direction: 1 | -1) {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom + direction * 0.5));
+}

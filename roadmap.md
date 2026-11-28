@@ -22,3 +22,4 @@ Not yet tried with real keys: Auto/live AI replies, a full meeting with report, 
 - [x] Agents act for real: open sites by name, no fake "done", slow-gateway handling (one real gateway call verified the agent now opens Facebook)
 - [x] Database check: queries under 1 ms on average, 11.5 MB, no bottleneck; browser panel now refreshes right after agent turns
 - [ ] Skill "somban-agent-diagnosis" drafted — waiting for Suraj to confirm saving it
+- [x] Browser on phones: typing box for the page being controlled, zoom in/out, and an agent command box under the browser (checked with a test user; typing into a real cloud page not tried)

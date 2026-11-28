@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { previewOwner, previewUrl, selectPreviewTab } from "@/lib/browser-preview";
+import { previewOwner, previewUrl, selectPreviewTab, stepZoom } from "@/lib/browser-preview";
 
 it("attributes an agent tab to its agent even when the saved label is stale", () => {
   expect(previewOwner({ agentId: "ceo", label: "old" }, [{ id: "ceo", name: "Ceo" }])).toEqual({
@@ -49,4 +49,10 @@ it("preserves Steel's token and targets the requested page", () => {
   const url = new URL(previewUrl("https://viewer.test/live?token=signed", "steel", "page-2"));
   expect(url.searchParams.get("token")).toBe("signed");
   expect(url.searchParams.get("pageId")).toBe("page-2");
+});
+
+it("zooms the preview in half steps and stops at fit and at three times", () => {
+  expect(stepZoom(1, 1)).toBe(1.5);
+  expect(stepZoom(3, 1)).toBe(3);
+  expect(stepZoom(1, -1)).toBe(1);
 });

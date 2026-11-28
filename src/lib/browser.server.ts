@@ -384,6 +384,34 @@ export async function typeText(
   });
 }
 
+const KEYS = {
+  Enter: { code: "Enter", vk: 13, text: "\r" },
+  Backspace: { code: "Backspace", vk: 8, text: "" },
+  Tab: { code: "Tab", vk: 9, text: "" },
+} as const;
+export type BrowserKey = keyof typeof KEYS;
+
+/** The person's own typing, for phones where the live view cannot raise a keyboard. Never logged. */
+export async function sendInput(
+  userId: string,
+  targetId: string,
+  input: { text?: string | undefined; key?: BrowserKey | undefined },
+) {
+  await inPage(userId, targetId, async (send, sid) => {
+    if (input.text) await send("Input.insertText", { text: input.text }, sid);
+    if (input.key) {
+      const k = KEYS[input.key];
+      const base = { key: input.key, code: k.code, windowsVirtualKeyCode: k.vk };
+      await send(
+        "Input.dispatchKeyEvent",
+        { type: k.text ? "keyDown" : "rawKeyDown", ...base, ...(k.text ? { text: k.text } : {}) },
+        sid,
+      );
+      await send("Input.dispatchKeyEvent", { type: "keyUp", ...base }, sid);
+    }
+  });
+}
+
 export async function endSession(userId: string) {
   const { data: row } = await supabaseAdmin
     .from("browser_sessions")

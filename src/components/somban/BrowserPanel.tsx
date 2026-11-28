@@ -1,13 +1,43 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hand, Loader2, Plus, Power, RefreshCw, X } from "lucide-react";
+import {
+  ArrowUp,
+  CornerDownLeft,
+  Delete,
+  Hand,
+  Keyboard,
+  Loader2,
+  Plus,
+  Power,
+  RefreshCw,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { browserState, browserTab } from "@/lib/somban.functions";
-import { previewOwner, selectPreviewTab } from "@/lib/browser-preview";
+import { browserInput, browserState, browserTab } from "@/lib/somban.functions";
+import {
+  ZOOM_MAX,
+  ZOOM_MIN,
+  previewOwner,
+  selectPreviewTab,
+  stepZoom,
+} from "@/lib/browser-preview";
 import { Button } from "@/components/ui/button";
 
-import { AGENT_COLORS, PROVIDER_NAMES, ui, useAccounts, useAgents } from "./data";
+import {
+  AGENT_COLORS,
+  PROVIDER_NAMES,
+  ui,
+  useAccounts,
+  useAgents,
+  useChats,
+  useMeetings,
+  useMessages,
+  useUi,
+} from "./data";
+import { sendToChat } from "./runner";
 import { BrowserLiveView } from "./BrowserLiveView";
 
 export function BrowserPanel() {
@@ -29,6 +59,7 @@ export function BrowserPanel() {
   const [working, setWorking] = useState(false);
   const [revision, setRevision] = useState(0);
   const [disconnected, setDisconnected] = useState(false);
+  const [zoom, setZoom] = useState(1);
 
   const tabs = state.data?.ok ? state.data.tabs : [];
   const current = selectPreviewTab(tabs, active);
@@ -95,11 +126,30 @@ export function BrowserPanel() {
             <RefreshCw className={state.isFetching ? "size-3.5 animate-spin" : "size-3.5"} />
           </Button>
           <button
+            aria-label="បង្រួម"
+            title="បង្រួម"
+            disabled={zoom <= ZOOM_MIN}
+            onClick={() => setZoom((z) => stepZoom(z, -1))}
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent disabled:opacity-40"
+          >
+            <ZoomOut className="size-3.5" />
+          </button>
+          <button
+            aria-label="ពង្រីក"
+            title="ពង្រីក"
+            disabled={zoom >= ZOOM_MAX}
+            onClick={() => setZoom((z) => stepZoom(z, 1))}
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent disabled:opacity-40"
+          >
+            <ZoomIn className="size-3.5" />
+          </button>
+          <button
             onClick={() => setControl((c) => !c)}
             className={`flex h-6 items-center gap-1 rounded-md px-2 ${control ? "bg-amber-soft text-amber" : "border bg-panel hover:bg-accent"}`}
             title="ចូលបញ្ជាដោយខ្លួនឯង ពេលត្រូវ login ឬដោះ captcha"
           >
-            <Hand className="size-3.5" /> {control ? "អ្នកកំពុងបញ្ជា" : "ចូលបញ្ជា"}
+            <Hand className="size-3.5" />
+            <span className="whitespace-nowrap">{control ? "កំពុងបញ្ជា" : "ចូលបញ្ជា"}</span>
           </button>
           <button
             title="បិទ browser (login នៅរក្សាទុក)"
@@ -218,20 +268,32 @@ export function BrowserPanel() {
           </form>
           <div className="relative min-h-0 flex-1 bg-sunken">
             {current ? (
-              <BrowserLiveView
-                key={`${current.id}:${revision}`}
-                url={current.liveUrl}
-                title={current.title}
-                onDisconnect={() => setDisconnected(true)}
-              />
+              <div className="absolute inset-0 overflow-auto overscroll-contain">
+                <div
+                  className="relative"
+                  style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}
+                >
+                  <BrowserLiveView
+                    key={`${current.id}:${revision}`}
+                    url={current.liveUrl}
+                    title={current.title}
+                    onDisconnect={() => setDisconnected(true)}
+                  />
+                  {!control && (
+                    <div
+                      className="absolute inset-0"
+                      title="កំពុងមើលតែប៉ុណ្ណោះ — ចុច «ចូលបញ្ជា» ដើម្បីប្រើដោយខ្លួនឯង"
+                    />
+                  )}
+                </div>
+              </div>
             ) : (
               <Empty text="មិនមាន tab ទេ។ បើកមួយខាងលើ។" />
             )}
-            {current && !control && (
-              <div
-                className="absolute inset-0"
-                title="កំពុងមើលតែប៉ុណ្ណោះ — ចុច «ចូលបញ្ជា» ដើម្បីប្រើដោយខ្លួនឯង"
-              />
+            {zoom > 1 && (
+              <span className="tag pointer-events-none absolute top-1.5 right-1.5 bg-panel shadow">
+                {zoom * 100}%{control ? " · បិទ «បញ្ជា» ដើម្បីអូសមើល" : ""}
+              </span>
             )}
             {disconnected && (
               <div className="absolute inset-0 flex items-center justify-center bg-background">
@@ -248,8 +310,10 @@ export function BrowserPanel() {
               </div>
             )}
           </div>
+          {control && current && <KeyboardBar targetId={current.id} />}
         </>
       )}
+      <AgentBar />
     </section>
   );
 }
@@ -260,5 +324,148 @@ function Empty({ text, children }: { text: string; children?: React.ReactNode })
       <p className="max-w-xs">{text}</p>
       {children}
     </div>
+  );
+}
+
+/** The live view is a remote picture, so a phone never raises its keyboard for it; this box does. */
+function KeyboardBar({ targetId }: { targetId: string }) {
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+
+  async function push(input: { text?: string; key?: "Enter" | "Backspace" | "Tab" }) {
+    setSending(true);
+    const r = await browserInput({ data: { targetId, ...input } }).catch(() => null);
+    setSending(false);
+    if (!r?.ok) toast.error(r?.error || "វាយចូល browser មិនបានទេ។");
+    return Boolean(r?.ok);
+  }
+
+  return (
+    <form
+      className="flex shrink-0 items-center gap-1.5 border-t bg-panel p-1.5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!text) return void push({ key: "Enter" });
+        if (await push({ text })) setText("");
+      }}
+    >
+      <Keyboard className="size-4 shrink-0 text-amber" />
+      <input
+        className="field"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="ចុចប្រអប់ក្នុងទំព័រ រួចវាយនៅទីនេះ"
+        aria-label="វាយចូល browser"
+        autoCapitalize="off"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="send"
+      />
+      <button
+        type="button"
+        aria-label="លុបមួយតួ"
+        title="លុបមួយតួ"
+        disabled={sending}
+        onClick={() => void push({ key: "Backspace" })}
+        className="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-accent disabled:opacity-50"
+      >
+        <Delete className="size-3.5" />
+      </button>
+      <button
+        type="button"
+        aria-label="Enter"
+        title="Enter"
+        disabled={sending}
+        onClick={() => void push({ key: "Enter" })}
+        className="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-accent disabled:opacity-50"
+      >
+        <CornerDownLeft className="size-3.5" />
+      </button>
+      <button
+        aria-label="វាយចូលទំព័រ"
+        disabled={sending || !text}
+        className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-50"
+      >
+        {sending ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowUp className="size-3.5" />}
+      </button>
+    </form>
+  );
+}
+
+/** Lets the person keep instructing agents while the browser covers the chat (always on phones). */
+function AgentBar() {
+  const qc = useQueryClient();
+  const { panes, busy } = useUi();
+  const chats = useChats().data ?? [];
+  const agents = useAgents().data ?? [];
+  const meetings = useMeetings().data ?? [];
+  const [picked, setPicked] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const open = panes.filter((id) => chats.some((c) => c.id === id));
+  const chat =
+    chats.find((c) => c.id === picked) ?? chats.find((c) => c.id === open[0]) ?? chats[0];
+  if (!chat) return null;
+  const working = busy[chat.id];
+  const names = (ids: string[]) =>
+    agents
+      .filter((a) => ids.includes(a.id))
+      .map((a) => a.name)
+      .join(", ");
+
+  return (
+    <div className={`shrink-0 border-t bg-panel p-1.5 ${open.length ? "md:hidden" : ""}`}>
+      <LastLine chatId={chat.id} working={working} />
+      <form
+        className="flex items-center gap-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const t = text.trim();
+          if (!t) return;
+          if (!chat.agent_ids.length) return void toast.error("Chat នេះមិនទាន់មាន agent ទេ។");
+          setText("");
+          const live = meetings.some((m) => m.chat_id === chat.id && m.status === "running");
+          void sendToChat(qc, chat, agents, t, live);
+        }}
+      >
+        <select
+          className="field h-7 w-24 shrink-0"
+          aria-label="ជ្រើស chat"
+          value={chat.id}
+          onChange={(e) => setPicked(e.target.value)}
+        >
+          {chats.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.title || names(c.agent_ids) || "Chat ថ្មី"}
+            </option>
+          ))}
+        </select>
+        <input
+          className="field"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={`បញ្ជា ${names(chat.agent_ids) || "agent"}…`}
+          aria-label="បញ្ជា agent"
+        />
+        <button
+          aria-label="ផ្ញើទៅ agent"
+          disabled={!text.trim()}
+          className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-50"
+        >
+          <ArrowUp className="size-3.5" />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function LastLine({ chatId, working }: { chatId: string; working: string | undefined }) {
+  const messages = useMessages(chatId).data ?? [];
+  const last = [...messages].reverse().find((m) => m.role !== "user");
+  if (!working && !last) return null;
+  return (
+    <p className="mb-1 line-clamp-2 px-1 text-xs text-muted-foreground">
+      {working ? `${working} កំពុងធ្វើការ…` : last?.content}
+    </p>
   );
 }

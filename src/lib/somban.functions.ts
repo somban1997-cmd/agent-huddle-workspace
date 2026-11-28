@@ -139,6 +139,26 @@ export const browserTab = createServerFn({ method: "POST" })
     }
   });
 
+/** What the person types into the page they are controlling; the text is never stored or logged. */
+export const browserInput = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      targetId: z.string().min(1).max(100),
+      text: z.string().max(2000).optional(),
+      key: z.enum(["Enter", "Backspace", "Tab"]).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { sendInput } = await import("./browser.server");
+    try {
+      await sendInput(context.userId, data.targetId, { text: data.text, key: data.key });
+      return { ok: true as const };
+    } catch (e) {
+      return browserError(e);
+    }
+  });
+
 /** Starts "Sign in with Google" for Gemini; the link opens in a new tab and returns to the callback route. */
 export const geminiSignInUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
