@@ -48,7 +48,7 @@ export function Dialogs() {
   const close = () => ui.set({ dialog: null });
   return (
     <Dialog open={dialog !== null} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto text-[13px] sm:max-w-lg">
         {dialog?.type === "agent" && <AgentForm id={dialog.id} close={close} />}
         {dialog?.type === "chat" && <ChatForm close={close} />}
         {dialog?.type === "meeting" && <MeetingForm preset={dialog.agentIds} close={close} />}

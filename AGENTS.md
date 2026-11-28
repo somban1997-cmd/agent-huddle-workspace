@@ -28,3 +28,12 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Somban architecture
+
+- Provider keys (AI and cloud browser) are stored only in `account_secrets`, encrypted with AES-GCM, and read only by server code through `loadAccount`. Why: the browser must never be able to read a key back.
+- Model calls go straight to the user's own provider accounts via `src/lib/providers.server.ts`; do not route them through Lovable AI. Why: the user rejected Lovable AI for this app.
+- Agents request actions as fenced `action` JSON blocks parsed by `parseActions`, not provider tool-calling APIs. Why: one mechanism works for every provider.
+- Whether an action runs, waits for approval or is ignored is decided only by `decideAction` in `src/lib/rules.ts`, and meeting stops only by `meetingStopReason`. Why: permission and limit rules stay in one tested place.
+- Meetings and chat chains are driven from the browser (`components/somban/runner.ts`), one short server call per agent turn. Why: the server runtime cannot hold a request open for a whole meeting.
+- Cloud browser control goes through `src/lib/browser.server.ts` (provider REST API plus raw CDP over WebSocket); do not add Playwright or Puppeteer. Why: they cannot run in the server runtime.
