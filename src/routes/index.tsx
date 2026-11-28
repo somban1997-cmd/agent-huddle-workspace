@@ -1,8 +1,6 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { Bot, Globe, ShieldCheck, Users } from "lucide-react";
-import { useEffect } from "react";
-
-import { supabase } from "@/integrations/supabase/client";
+import { SessionResume } from "@/components/somban/SessionResume";
 
 import { GoogleButton } from "./auth";
 
@@ -44,18 +42,6 @@ const points = [
 ];
 
 function Index() {
-  const navigate = useNavigate();
-  // Google sign-in returns here; a signed-in visitor goes straight to the workspace.
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/app", replace: true });
-    });
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" && session) navigate({ to: "/app", replace: true });
-    });
-    return () => data.subscription.unsubscribe();
-  }, [navigate]);
-
   return (
     <div className="min-h-screen bg-sunken">
       <div className="mx-auto flex min-h-screen max-w-5xl flex-col justify-center px-6 py-16">
@@ -68,7 +54,9 @@ function Index() {
           និងប្រើ browser ខណៈអ្នកមើលផ្ទាល់។
         </p>
         <div className="mt-8">
-          <GoogleButton />
+          <SessionResume>
+            <GoogleButton />
+          </SessionResume>
         </div>
         <div className="mt-14 grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 lg:grid-cols-4">
           {points.map((p) => (

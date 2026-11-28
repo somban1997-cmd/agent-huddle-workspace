@@ -135,12 +135,21 @@ function RootComponent() {
   const router = useRouter();
 
   useEffect(() => {
+    const timers = new Set<ReturnType<typeof setTimeout>>();
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      // Auth notifications run while the auth lock is held. Route/query checks must run after it is released.
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        void router.invalidate();
+        if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
+      }, 0);
+      timers.add(timer);
     });
-    return () => data.subscription.unsubscribe();
+    return () => {
+      data.subscription.unsubscribe();
+      timers.forEach(clearTimeout);
+    };
   }, [router, queryClient]);
 
   // Dark is the default; a saved choice or "system" overrides it after load.

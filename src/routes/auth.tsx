@@ -1,9 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { lovable } from "@/integrations/lovable/index";
 import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { SessionResume } from "@/components/somban/SessionResume";
+import { completeGoogleLogin, verifyReturningUser } from "@/lib/session-resume";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -25,21 +28,22 @@ export function GoogleButton() {
 
   async function signIn() {
     setBusy(true);
-    const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
-    });
-    if (result.error) {
-      setBusy(false);
+    try {
+      const result = await completeGoogleLogin(
+        () => lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin }),
+        () => verifyReturningUser(() => supabase.auth.getUser()),
+      );
+      if (result === "authenticated") await navigate({ to: "/app", replace: true });
+    } catch {
       toast.error("ចូលដោយ Google មិនបានទេ។ សូមព្យាយាមម្តងទៀត។");
-      return;
+    } finally {
+      setBusy(false);
     }
-    if (result.redirected) return;
-    navigate({ to: "/app" });
   }
 
   // Colors and logo follow Google's sign-in branding rules (dark theme), not the app palette.
   return (
-    <button
+    <Button
       type="button"
       onClick={signIn}
       disabled={busy}
@@ -64,19 +68,12 @@ export function GoogleButton() {
           d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
         />
       </svg>
-      Continue with Google
-    </button>
+      {busy ? "កំពុងចូល…" : "បន្តជាមួយ Google"}
+    </Button>
   );
 }
 
 function AuthPage() {
-  const navigate = useNavigate();
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/app", replace: true });
-    });
-  }, [navigate]);
-
   return (
     <div className="flex min-h-screen items-center justify-center bg-sunken px-4">
       <div className="w-full max-w-sm rounded-lg border bg-panel p-6">
@@ -85,7 +82,9 @@ function AuthPage() {
         <p className="mt-1.5 mb-5 text-sm text-muted-foreground">
           Chat, task និងការប្រជុំរបស់អ្នក រក្សាទុកក្នុង account របស់អ្នក។
         </p>
-        <GoogleButton />
+        <SessionResume>
+          <GoogleButton />
+        </SessionResume>
       </div>
     </div>
   );

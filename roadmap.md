@@ -1,5 +1,7 @@
 # Somban roadmap
 
+- [x] Restore remembered sign-in on public entry pages, recover temporary auth failures, and test browser reopen and sign-out (verified as a test user; real Google consent flow not tested)
+
 - [x] Workspace shell like Rex Desk: activity bar, sidebar, chats, split view, tasks, theme
 - [x] Sign in with Google only; chats and tasks saved per account
 - [x] Settings → AI Accounts: Claude, Gemini, OpenAI, Gateway with Test and Disconnect, encrypted keys, first-run guide
