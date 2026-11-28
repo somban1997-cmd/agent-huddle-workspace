@@ -24,6 +24,8 @@ import {
   useUi,
 } from "./data";
 
+/** A new agent gets the next color so teammates are easy to tell apart. */
+const COLOR_ORDER = Object.keys(AGENT_COLORS);
 const ROLE_IDEAS = ["CEO", "HR", "អ្នកគ្រប់គ្រង", "Marketing", "Finance", "CTO"];
 const PERMISSIONS: { value: Permission; title: string; text: string }[] = [
   {
@@ -69,7 +71,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function AgentForm({ id, close }: { id?: string | undefined; close: () => void }) {
   const qc = useQueryClient();
   const accounts = (useAccounts().data ?? []).filter(isAi);
-  const existing = (useAgents().data ?? []).find((a) => a.id === id);
+  const allAgents = useAgents().data ?? [];
+  const existing = allAgents.find((a) => a.id === id);
   const [name, setName] = useState(existing?.name ?? "");
   const [instructions, setInstructions] = useState(existing?.instructions ?? "");
   const [accountId, setAccountId] = useState(existing?.account_id ?? accounts[0]?.id ?? "");
@@ -78,7 +81,9 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
   const [model, setModel] = useState(
     existing?.model ?? pickDefaultModel(account?.provider ?? "", models),
   );
-  const [color, setColor] = useState(existing?.color ?? "blue");
+  const [color, setColor] = useState(
+    existing?.color ?? COLOR_ORDER[allAgents.length % COLOR_ORDER.length]!,
+  );
 
   async function save(): Promise<void> {
     if (!name.trim()) return void toast.error("សូមដាក់ឈ្មោះ agent។");

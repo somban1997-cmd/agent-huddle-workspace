@@ -1,9 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Globe, OctagonX, Send, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, Globe, OctagonX, Plus, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { supabase } from "@/integrations/supabase/client";
 import { resolveApproval } from "@/lib/somban.functions";
+
+import { Avatar } from "./Avatar";
 
 import {
   AGENT_COLORS,
@@ -46,6 +55,8 @@ export function ChatPane({ chatId }: { chatId: string }) {
     (t) => t.chat_id === chatId && t.status === "needs_approval",
   );
   const [text, setText] = useState("");
+  /** Agents picked at the message box to answer the next message; empty means everyone here. */
+  const [targets, setTargets] = useState<string[]>([]);
   const end = useRef<HTMLDivElement>(null);
   const working = busy[chatId];
 
@@ -56,17 +67,44 @@ export function ChatPane({ chatId }: { chatId: string }) {
   if (!chat) return null;
   const members = agents.filter((a) => chat.agent_ids.includes(a.id));
   const live = meeting?.status === "running";
+  const fixed = chat.kind === "meeting";
+
+  async function setMembers(ids: string[]) {
+    if (!chat) return;
+    const { error } = await supabase
+      .from("chats")
+      .update({ agent_ids: ids, kind: fixed ? "meeting" : ids.length > 1 ? "group" : "direct" })
+      .eq("id", chat.id);
+    if (error) toast.error("ប្តូរ agent មិនបានទេ។");
+    setTargets((t) => t.filter((id) => ids.includes(id)));
+    qc.invalidateQueries({ queryKey: ["chats"] });
+  }
+
+  /** At the message box: an agent outside the chat joins it; one inside is picked to answer. */
+  function pick(a: Agent) {
+    if (!chat) return;
+    if (!chat.agent_ids.includes(a.id)) {
+      void setMembers([...chat.agent_ids, a.id]);
+      // Joining keeps "everyone answers" unless specific agents were already picked.
+      setTargets((t) => (t.length ? [...t, a.id] : t));
+      return;
+    }
+    setTargets((t) => (t.includes(a.id) ? t.filter((x) => x !== a.id) : [...t, a.id]));
+  }
 
   function send() {
     const t = text.trim();
     if (!t || !chat) return;
+    if (!members.length) return void toast.error("សូមជ្រើស agent យ៉ាងហោចណាស់មួយនៅខាងក្រោម។");
     setText("");
-    void sendToChat(qc, chat, agents, t, live);
+    void sendToChat(qc, chat, agents, t, live, targets);
   }
+
+  const answering = targets.length ? members.filter((m) => targets.includes(m.id)) : members;
 
   return (
     <section className="flex min-w-0 flex-1 flex-col border-r bg-background last:border-r-0">
-      <header className="flex h-[34px] shrink-0 items-center gap-2 border-b bg-panel pr-1.5 pl-3">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b bg-panel pr-2 pl-4">
         <button
           className="text-muted-foreground md:hidden"
           aria-label="ត្រឡប់"
@@ -74,124 +112,254 @@ export function ChatPane({ chatId }: { chatId: string }) {
         >
           <ArrowLeft className="size-4" />
         </button>
-        <span className="truncate font-semibold">
-          {chat.title || members.map((m) => m.name).join(", ") || "Chat"}
+        <span className="truncate text-[15px] font-semibold">
+          {chat.title || members.map((m) => m.name).join(", ") || "Chat ថ្មី"}
         </span>
-        <div className="flex min-w-0 items-center gap-1 overflow-hidden">
-          {members.map((a) => (
-            <button
-              key={a.id}
-              onClick={() => ui.set({ dialog: { type: "agent", id: a.id } })}
-              className="tag shrink-0 gap-1 bg-secondary text-muted-foreground hover:text-foreground"
-              title={a.model}
-            >
-              <span className={`size-1.5 rounded-full ${AGENT_COLORS[a.color] ?? "bg-primary"}`} />
-              {a.name}
-            </button>
-          ))}
-        </div>
-        <div className="ml-auto flex items-center">
+        <span className="shrink-0 text-muted-foreground">{members.length} agent</span>
+        <div className="ml-auto flex items-center gap-0.5">
           <IconBtn
             label="បន្ទប់ប្រជុំ"
             onClick={() => ui.set({ dialog: { type: "meeting", agentIds: chat.agent_ids } })}
           >
-            <Users className="size-3.5" />
+            <Users className="size-4" />
           </IconBtn>
           <IconBtn label="Browser" active={browser} onClick={() => ui.set({ browser: !browser })}>
-            <Globe className="size-3.5" />
+            <Globe className="size-4" />
           </IconBtn>
           <IconBtn label="បិទ" onClick={() => ui.close(chatId)}>
-            <X className="size-3.5" />
+            <X className="size-4" />
           </IconBtn>
         </div>
       </header>
 
-      {meeting && <MeetingBar meeting={meeting} />}
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {messages.length === 0 && (
-          <p className="mt-10 text-center text-muted-foreground">
-            សរសេរសារដំបូងរបស់អ្នក។ ប្រើ @ឈ្មោះ ដើម្បីហៅ agent ជាក់លាក់។
-          </p>
-        )}
-        {messages.map((m) => {
-          if (m.role === "system") {
-            return (
-              <div
-                key={m.id}
-                className="my-2 rounded-md border border-dashed bg-sunken px-2.5 py-1.5 font-mono text-[11px] whitespace-pre-wrap text-muted-foreground"
-              >
-                {m.content}
-              </div>
-            );
-          }
-          const agent = agents.find((a) => a.id === m.agent_id);
-          const role = meeting && roleOf(meeting, m.agent_id);
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b bg-panel px-4 py-2">
+        {members.map((a) => {
+          const atWork = working === a.name;
           return (
-            <div key={m.id} className="mb-3">
-              <div className="mb-0.5 flex items-center gap-1.5">
-                <span
-                  className={`size-2 rounded-full ${m.role === "user" ? "bg-muted-foreground" : (AGENT_COLORS[agent?.color ?? "blue"] ?? "bg-primary")}`}
-                />
-                <span className="font-semibold">
-                  {m.role === "user" ? "ខ្ញុំ" : (m.agent_name ?? "Agent")}
-                </span>
-                {role && <span className="tag bg-violet-soft text-violet">{role}</span>}
-                <span className="text-[11px] text-muted-foreground">
-                  {new Date(m.created_at).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
-              </div>
-              <div className="pl-3.5 leading-relaxed whitespace-pre-wrap">{m.content}</div>
-            </div>
+            <span
+              key={a.id}
+              className="flex h-7 items-center gap-1.5 rounded-full border bg-sunken pr-1 pl-2.5"
+            >
+              <span
+                className={`size-2 rounded-full ${atWork ? "animate-pulse bg-primary" : "bg-green"}`}
+              />
+              <button
+                className="font-semibold hover:underline"
+                title={a.model}
+                onClick={() => ui.set({ dialog: { type: "agent", id: a.id } })}
+              >
+                {a.name}
+              </button>
+              <span className="text-muted-foreground">{atWork ? "កំពុងធ្វើការ" : "ទំនេរ"}</span>
+              {!fixed && (
+                <button
+                  aria-label={`ដក ${a.name} ចេញ`}
+                  onClick={() => setMembers(chat.agent_ids.filter((id) => id !== a.id))}
+                  className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  <X className="size-3" />
+                </button>
+              )}
+            </span>
           );
         })}
-        {working && (
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <span className="size-2 animate-pulse rounded-full bg-primary" />
-            {working} កំពុងធ្វើការ…
-          </div>
+        {!fixed && (
+          <DropdownMenu>
+            <DropdownMenuTrigger className="flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+              <Plus className="size-3.5" /> បន្ថែម agent
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-48">
+              {agents
+                .filter((a) => !chat.agent_ids.includes(a.id))
+                .map((a) => (
+                  <DropdownMenuItem
+                    key={a.id}
+                    onClick={() => setMembers([...chat.agent_ids, a.id])}
+                  >
+                    <Avatar name={a.name} color={a.color} size={20} />
+                    {a.name}
+                    <span className="ml-auto font-mono text-[11px] text-muted-foreground">
+                      {a.model}
+                    </span>
+                  </DropdownMenuItem>
+                ))}
+              <DropdownMenuItem onClick={() => ui.set({ dialog: { type: "agent" } })}>
+                <Plus className="size-4" /> បង្កើត agent ថ្មី
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
-        {meeting?.report && <ReportCard report={meeting.report as Report} />}
-        <div ref={end} />
       </div>
 
-      {approvals.map((t) => (
-        <Approval key={t.id} task={t} agents={agents} />
-      ))}
+      {meeting && <MeetingBar meeting={meeting} />}
 
-      <div className="shrink-0 border-t bg-panel p-2">
-        <div className="flex items-end gap-2 rounded-md border bg-sunken p-1.5 focus-within:border-primary">
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                send();
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl px-4 py-5 text-[14px]">
+          {messages.length === 0 && (
+            <div className="mt-16 text-center text-muted-foreground">
+              <div className="flex justify-center -space-x-2">
+                {members.map((a) => (
+                  <Avatar key={a.id} name={a.name} color={a.color} size={40} />
+                ))}
+              </div>
+              <p className="mt-3">
+                {members.length
+                  ? "សរសេរសារដំបូងរបស់អ្នក។ ជ្រើស agent ខាងក្រោម ឬប្រើ @ឈ្មោះ ដើម្បីហៅអ្នកណាម្នាក់។"
+                  : "ជ្រើស agent ខាងក្រោម ដើម្បីឲ្យចូលធ្វើការក្នុង chat នេះ។"}
+              </p>
+            </div>
+          )}
+          {messages.map((m) => {
+            if (m.role === "system") {
+              return (
+                <div
+                  key={m.id}
+                  className="mx-auto my-3 max-w-xl rounded-lg bg-sunken px-3 py-2 text-center text-[12px] whitespace-pre-wrap text-muted-foreground"
+                >
+                  {m.content}
+                </div>
+              );
+            }
+            const time = new Date(m.created_at).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            });
+            if (m.role === "user") {
+              return (
+                <div key={m.id} className="my-4 flex justify-end">
+                  <div className="max-w-[80%] rounded-2xl rounded-br-md bg-selected px-4 py-2.5">
+                    <div className="leading-relaxed whitespace-pre-wrap">{m.content}</div>
+                    <div className="mt-1 text-right text-[11px] text-muted-foreground">{time}</div>
+                  </div>
+                </div>
+              );
+            }
+            const agent = agents.find((a) => a.id === m.agent_id);
+            const role = meeting && roleOf(meeting, m.agent_id);
+            return (
+              <div key={m.id} className="my-4 flex gap-3">
+                <Avatar name={m.agent_name ?? "Agent"} color={agent?.color ?? "blue"} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-primary">{m.agent_name ?? "Agent"}</span>
+                    {role && <span className="tag bg-violet-soft text-violet">{role}</span>}
+                    <span className="text-[11px] text-muted-foreground">{time}</span>
+                  </div>
+                  <div className="mt-1 leading-relaxed whitespace-pre-wrap">{m.content}</div>
+                </div>
+              </div>
+            );
+          })}
+          {working && (
+            <div className="my-4 flex items-center gap-3 text-muted-foreground">
+              <Avatar
+                name={working}
+                color={members.find((a) => a.name === working)?.color ?? "blue"}
+              />
+              <span className="flex gap-1">
+                {[0, 1, 2].map((i) => (
+                  <span
+                    key={i}
+                    className="size-1.5 animate-bounce rounded-full bg-muted-foreground"
+                    style={{ animationDelay: `${i * 120}ms` }}
+                  />
+                ))}
+              </span>
+              {working} កំពុងធ្វើការ…
+            </div>
+          )}
+          {meeting?.report && <ReportCard report={meeting.report as Report} />}
+          <div ref={end} />
+        </div>
+      </div>
+
+      {approvals.length > 0 && (
+        <div className="mx-auto w-full max-w-3xl px-2">
+          {approvals.map((t) => (
+            <Approval key={t.id} task={t} agents={agents} />
+          ))}
+        </div>
+      )}
+
+      <div className="shrink-0 px-4 pt-1 pb-3">
+        <div className="mx-auto w-full max-w-3xl">
+          <div className="flex items-end gap-2 rounded-2xl border bg-panel py-2 pr-2 pl-4 shadow-sm transition-colors focus-within:border-primary">
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+              rows={1}
+              placeholder={
+                live
+                  ? "ចូលរួមនិយាយក្នុងការប្រជុំ…"
+                  : answering.length
+                    ? `សរសេរទៅ ${answering.map((a) => a.name).join(", ")}…`
+                    : "ជ្រើស agent ខាងក្រោមជាមុន…"
               }
-            }}
-            rows={2}
-            placeholder={live ? "ចូលរួមនិយាយក្នុងការប្រជុំ…" : "សរសេរសារ… (Enter ដើម្បីផ្ញើ)"}
-            className="min-h-0 flex-1 resize-none bg-transparent px-1 outline-none placeholder:text-muted-foreground"
-          />
-          {working && !live ? (
-            <button
-              onClick={() => emergencyStop(qc)}
-              className="flex h-7 items-center gap-1 rounded-md bg-destructive px-2 text-destructive-foreground"
-            >
-              <OctagonX className="size-3.5" /> បញ្ឈប់
-            </button>
-          ) : (
-            <button
-              onClick={send}
-              aria-label="ផ្ញើ"
-              className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground"
-            >
-              <Send className="size-3.5" />
-            </button>
+              className="field-sizing-content max-h-40 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-[14px] outline-none placeholder:text-muted-foreground"
+            />
+            {working && !live ? (
+              <button
+                onClick={() => emergencyStop(qc)}
+                className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-destructive px-3 text-destructive-foreground"
+              >
+                <OctagonX className="size-4" /> បញ្ឈប់
+              </button>
+            ) : (
+              <button
+                onClick={send}
+                aria-label="ផ្ញើ"
+                disabled={!text.trim()}
+                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40"
+              >
+                <ArrowUp className="size-4" />
+              </button>
+            )}
+          </div>
+
+          {!live && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="label-caps mr-0.5">Agent</span>
+              {agents.length === 0 && (
+                <button
+                  onClick={() => ui.set({ dialog: { type: "agent" } })}
+                  className="text-primary hover:underline"
+                >
+                  បង្កើត agent ដំបូង
+                </button>
+              )}
+              {agents.map((a) => {
+                const inChat = chat.agent_ids.includes(a.id);
+                const on = inChat && (targets.length === 0 || targets.includes(a.id));
+                if (fixed && !inChat) return null;
+                return (
+                  <button
+                    key={a.id}
+                    onClick={() => pick(a)}
+                    aria-pressed={on}
+                    title={inChat ? `${a.name} · ${a.model}` : `បន្ថែម ${a.name} ចូល chat នេះ`}
+                    className={`flex h-7 items-center gap-1.5 rounded-full border pr-2.5 pl-1 transition-colors ${on ? "border-primary bg-primary-soft text-foreground" : inChat ? "bg-panel text-muted-foreground hover:text-foreground" : "border-dashed text-muted-foreground hover:bg-accent hover:text-foreground"}`}
+                  >
+                    <Avatar name={a.name} color={a.color} size={20} />
+                    {a.name}
+                    {!inChat && <Plus className="size-3" />}
+                  </button>
+                );
+              })}
+              {targets.length > 0 && (
+                <button
+                  onClick={() => setTargets([])}
+                  className="text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  ទាំងអស់
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -220,7 +388,7 @@ function IconBtn({
       title={label}
       aria-label={label}
       onClick={onClick}
-      className={`flex size-6 items-center justify-center rounded-md hover:bg-accent ${active ? "text-primary" : "text-muted-foreground"}`}
+      className={`flex size-7 items-center justify-center rounded-md hover:bg-accent ${active ? "text-primary" : "text-muted-foreground"}`}
     >
       {children}
     </button>

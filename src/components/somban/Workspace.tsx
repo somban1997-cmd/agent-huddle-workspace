@@ -20,6 +20,7 @@ import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 
+import { Avatar } from "./Avatar";
 import { BrowserPanel } from "./BrowserPanel";
 import { ChatPane } from "./ChatPane";
 import { Dialogs } from "./Dialogs";
@@ -202,7 +203,7 @@ function Rail({
 
 function Sidebar({ hiddenOnMobile }: { hiddenOnMobile: boolean }) {
   const qc = useQueryClient();
-  const { panes } = useUi();
+  const { panes, busy } = useUi();
   const chats = useChats().data ?? [];
   const agents = useAgents().data ?? [];
   const meetings = useMeetings().data ?? [];
@@ -322,32 +323,32 @@ function Sidebar({ hiddenOnMobile }: { hiddenOnMobile: boolean }) {
         {agents.length === 0 && (
           <p className="px-3 py-1 text-muted-foreground">មិនទាន់មាន agent ទេ។</p>
         )}
-        {agents.map((a) => (
-          <div
-            key={a.id}
-            className="group flex h-[30px] items-center pr-1.5 pl-2.5 hover:bg-accent"
-          >
-            <button
-              onClick={() => talkTo(a)}
-              className="flex min-w-0 flex-1 items-center gap-2 text-left"
-            >
-              <span
-                className={`size-2 shrink-0 rounded-full ${AGENT_COLORS[a.color] ?? "bg-primary"}`}
-              />
-              <span className="truncate">{a.name}</span>
-              <span className="truncate font-mono text-[11px] text-muted-foreground">
-                {a.model}
-              </span>
-            </button>
-            <button
-              aria-label="កែ agent"
-              onClick={() => ui.set({ dialog: { type: "agent", id: a.id } })}
-              className="hidden size-5 items-center justify-center rounded text-muted-foreground hover:text-foreground group-hover:flex"
-            >
-              <Pencil className="size-3" />
-            </button>
-          </div>
-        ))}
+        {agents.map((a) => {
+          const atWork = Object.values(busy).includes(a.name);
+          return (
+            <div key={a.id} className="group flex h-12 items-center pr-1.5 pl-3 hover:bg-accent">
+              <button
+                onClick={() => talkTo(a)}
+                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+              >
+                <Avatar name={a.name} color={a.color} working={atWork} />
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{a.name}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">
+                    {atWork ? "កំពុងធ្វើការ" : "ទំនេរ"} · {a.model || "គ្មាន model"}
+                  </span>
+                </span>
+              </button>
+              <button
+                aria-label="កែ agent"
+                onClick={() => ui.set({ dialog: { type: "agent", id: a.id } })}
+                className="hidden size-6 items-center justify-center rounded text-muted-foreground hover:text-foreground group-hover:flex"
+              >
+                <Pencil className="size-3.5" />
+              </button>
+            </div>
+          );
+        })}
       </div>
     </aside>
   );

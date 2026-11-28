@@ -26,6 +26,8 @@ export async function sendToChat(
   agents: Agent[],
   text: string,
   live: boolean,
+  /** Agents chosen at the message box; an @mention in the text still wins. */
+  targets: string[] = [],
 ) {
   const { error } = await supabase
     .from("messages")
@@ -47,9 +49,9 @@ export async function sendToChat(
 
   const members = agents.filter((a) => chat.agent_ids.includes(a.id));
   const named = mentionedIds(text, members);
-  const queue = named.length
-    ? named
-    : chat.agent_ids.filter((id) => members.some((m) => m.id === id));
+  const present = (id: string) => members.some((m) => m.id === id);
+  const chosen = targets.filter(present);
+  const queue = named.length ? named : chosen.length ? chosen : chat.agent_ids.filter(present);
   const mine = epoch;
   for (let turn = 0; turn < MAX_CHAIN && queue.length && mine === epoch; turn++) {
     const agentId = queue.shift()!;

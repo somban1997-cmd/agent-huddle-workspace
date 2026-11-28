@@ -11,3 +11,4 @@
 
 Not yet tried with real keys: live AI replies, a full meeting with report, and the Browserbase/Steel browser.
 - [ ] Gemini: Sign in with Google in Settings → AI Accounts — built; waiting for the user to enter their Google Client ID and secret, then try it
+- [x] Chat work area and message box look better; agent names listed at the message box and selectable to join the work
