@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 import { loadAccount } from "./accounts.server";
 import { normalizeUrl } from "./rules";
+import { previewUrl } from "./browser-preview";
 
 const BB = "https://api.browserbase.com/v1";
 const STEEL = "https://api.steel.dev/v1";
@@ -226,7 +227,7 @@ export async function listTabs(userId: string, switchTo?: string) {
       id: p.id,
       url: p.url,
       title: p.title,
-      liveUrl: `${p.debuggerFullscreenUrl}&navbar=false`,
+      liveUrl: previewUrl(p.debuggerFullscreenUrl, "browserbase"),
     }));
   } else {
     const s = await api(ctx.provider, ctx.key, `/sessions/${ctx.sessionId}`);
@@ -235,7 +236,7 @@ export async function listTabs(userId: string, switchTo?: string) {
       id: t.targetId,
       url: t.url,
       title: t.title,
-      liveUrl: `${s.debugUrl}${String(s.debugUrl).includes("?") ? "&" : "?"}interactive=true&showControls=false&pageId=${t.targetId}`,
+      liveUrl: previewUrl(s.debugUrl, "steel", t.targetId),
     }));
   }
   const { data: labels } = await supabaseAdmin

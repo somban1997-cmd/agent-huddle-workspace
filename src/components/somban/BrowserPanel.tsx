@@ -1,11 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hand, Loader2, Plus, Power, X } from "lucide-react";
+import { Hand, Loader2, Plus, Power, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { browserState, browserTab } from "@/lib/somban.functions";
+import { selectPreviewTab } from "@/lib/browser-preview";
+import { Button } from "@/components/ui/button";
 
 import { AGENT_COLORS, PROVIDER_NAMES, ui, useAccounts, useAgents } from "./data";
+import { BrowserLiveView } from "./BrowserLiveView";
 
 export function BrowserPanel() {
   const qc = useQueryClient();
@@ -24,9 +27,17 @@ export function BrowserPanel() {
   const [url, setUrl] = useState("");
   const [control, setControl] = useState(false);
   const [working, setWorking] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [disconnected, setDisconnected] = useState(false);
 
   const tabs = state.data?.ok ? state.data.tabs : [];
-  const current = tabs.find((t) => t.id === active) ?? tabs[0];
+  const current = selectPreviewTab(tabs, active);
+
+  async function reloadPreview() {
+    await state.refetch();
+    setDisconnected(false);
+    setRevision((value) => value + 1);
+  }
 
   async function act(input: Parameters<typeof browserTab>[0]["data"]) {
     setWorking(true);
@@ -36,20 +47,26 @@ export function BrowserPanel() {
       needsAccount: false,
     }));
     if (!r.ok) toast.error(r.error || "Browser ធ្វើមិនបានទេ។");
+    else if (r.targetId) setActive(r.targetId);
     setWorking(false);
     qc.invalidateQueries({ queryKey: ["browser"] });
     qc.invalidateQueries({ queryKey: ["activity"] });
   }
 
   return (
-    <section className="flex w-full min-w-0 flex-col bg-background md:w-[46%] md:shrink-0">
+    <section className="flex w-full min-w-0 flex-col bg-background md:w-[46%] md:shrink-0 md:only:flex-1">
       <header className="flex h-[34px] shrink-0 items-center gap-1.5 border-b bg-panel pr-1.5 pl-3">
         <span className="font-semibold">Browser</span>
         {services.length > 1 ? (
           <select
             className="field h-6 w-auto"
             value={switchTo ?? ""}
-            onChange={(e) => setSwitchTo(e.target.value || undefined)}
+            onChange={(e) => {
+              setSwitchTo(e.target.value || undefined);
+              setActive(null);
+              setDisconnected(false);
+              setRevision((value) => value + 1);
+            }}
           >
             <option value="">សេវា</option>
             {services.map((s) => (
@@ -66,6 +83,17 @@ export function BrowserPanel() {
           )
         )}
         <div className="ml-auto flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-6"
+            aria-label="ផ្ទុក preview ឡើងវិញ"
+            title="ផ្ទុក preview ឡើងវិញ"
+            disabled={state.isFetching || working}
+            onClick={() => void reloadPreview()}
+          >
+            <RefreshCw className={state.isFetching ? "size-3.5 animate-spin" : "size-3.5"} />
+          </Button>
           <button
             onClick={() => setControl((c) => !c)}
             className={`flex h-6 items-center gap-1 rounded-md px-2 ${control ? "bg-amber-soft text-amber" : "border bg-panel hover:bg-accent"}`}
@@ -107,7 +135,7 @@ export function BrowserPanel() {
           <Loader2 className="mt-3 size-4 animate-spin" />
         </Empty>
       ) : !state.data?.ok ? (
-        <Empty text={state.data?.error || "បើក browser មិនបានទេ។"}>
+        <Empty text={state.data?.error || state.error?.message || "បើក browser មិនបានទេ។"}>
           <button
             onClick={() => state.refetch()}
             className="mt-3 h-7 rounded-md border bg-panel px-3 hover:bg-accent"
@@ -126,7 +154,10 @@ export function BrowserPanel() {
                   className={`flex max-w-52 shrink-0 items-center gap-1.5 border-r pr-1 pl-2.5 ${t.id === current?.id ? "bg-panel" : "text-muted-foreground"}`}
                 >
                   <button
-                    onClick={() => setActive(t.id)}
+                    onClick={() => {
+                      setActive(t.id);
+                      setDisconnected(false);
+                    }}
                     className="flex min-w-0 items-center gap-1.5"
                   >
                     <span className="tag shrink-0 gap-1 bg-secondary">
@@ -178,13 +209,11 @@ export function BrowserPanel() {
           </form>
           <div className="relative min-h-0 flex-1 bg-sunken">
             {current ? (
-              <iframe
-                key={current.id}
-                src={current.liveUrl}
+              <BrowserLiveView
+                key={`${current.id}:${revision}`}
+                url={current.liveUrl}
                 title={current.title}
-                className="size-full border-0"
-                sandbox="allow-same-origin allow-scripts allow-forms"
-                allow="clipboard-read; clipboard-write"
+                onDisconnect={() => setDisconnected(true)}
               />
             ) : (
               <Empty text="មិនមាន tab ទេ។ បើកមួយខាងលើ។" />
@@ -194,6 +223,20 @@ export function BrowserPanel() {
                 className="absolute inset-0"
                 title="កំពុងមើលតែប៉ុណ្ណោះ — ចុច «ចូលបញ្ជា» ដើម្បីប្រើដោយខ្លួនឯង"
               />
+            )}
+            {disconnected && (
+              <div className="absolute inset-0 flex items-center justify-center bg-background">
+                <Empty text="Preview ដាច់ការភ្ជាប់។">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => void reloadPreview()}
+                  >
+                    <RefreshCw /> ព្យាយាមម្តងទៀត
+                  </Button>
+                </Empty>
+              </div>
             )}
           </div>
         </>

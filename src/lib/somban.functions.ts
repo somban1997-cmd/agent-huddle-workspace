@@ -118,8 +118,9 @@ export const browserTab = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const b = await import("./browser.server");
     try {
+      let targetId: string | null = null;
       if (data.op === "open")
-        await b.openTab(context.userId, data.url, { label: "ខ្ញុំ", agentId: null });
+        targetId = await b.openTab(context.userId, data.url, { label: "ខ្ញុំ", agentId: null });
       else if (data.op === "close") await b.closeTab(context.userId, data.targetId);
       else await b.endSession(context.userId);
       await context.supabase.from("activity_log").insert({
@@ -132,7 +133,7 @@ export const browserTab = createServerFn({ method: "POST" })
               : "បិទ browser",
         agent_name: "ខ្ញុំ",
       });
-      return { ok: true as const };
+      return { ok: true as const, targetId };
     } catch (e) {
       return browserError(e);
     }
