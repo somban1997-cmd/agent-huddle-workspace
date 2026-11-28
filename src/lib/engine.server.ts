@@ -68,7 +68,9 @@ Tools:
 - browser_click {text} — click the link or button showing that text.
 - browser_type {text, into} — type into the field whose label or placeholder contains "into".
 - browser_close {} — close your tab.
-If a page needs a login or a captcha, say so and ask the person to take control of the browser.`;
+When the person asks you to open, check, log in to or post on a website, do it with these tools in this reply rather than describing it. browser_open accepts a site name ("facebook") or search words too.
+You see an action's result only in your next turn, as a 🌐 line. Never say you opened, logged in, posted or finished something unless a 🌐 line in the conversation shows it happened.
+If a page needs a login, a password or a captcha, open it, then ask the person to take control in the browser panel and sign in themselves; never ask for passwords in chat.`;
 
 function systemPrompt(o: {
   agent: Agent;
@@ -92,7 +94,7 @@ function systemPrompt(o: {
         (o.permission === "small"
           ? "\nSmall actions run at once. Big actions, clicks and typing wait for the person's approval."
           : "\nYou are trusted to decide and carry out everything yourself."),
-    "Reply in the language the person uses. Write only your own message, without your name in front.",
+    "Reply in the language the person uses, in short, clear and natural sentences. Answer the person's latest request first. Write only your own message, without your name in front.",
     "Somban supports text replies and the listed actions only. It cannot render image, audio or video files. Never claim to have generated a video or invent a download link; you can write scripts and storyboards instead.",
   ];
   return parts.filter(Boolean).join("\n\n");
@@ -286,9 +288,11 @@ export async function runAgentTurn(
       })
       .eq("id", o.meeting.id);
     // An emergency stop that landed while the model was thinking cancels this turn's actions.
-    if (m?.status !== "running") return { costUsd: reply.costUsd, mentions: [] as string[] };
+    if (m?.status !== "running")
+      return { costUsd: reply.costUsd, mentions: [] as string[], acted: false };
   }
 
+  let acted = false;
   for (const action of actions) {
     const decision = decideAction(permission, action);
     if (decision === "skip") continue;
@@ -327,6 +331,7 @@ export async function runAgentTurn(
       ...where,
     });
     if (action.tool.startsWith("browser_")) {
+      if (action.tool !== "browser_close") acted = true;
       await ctx.supabase.from("messages").insert({
         chat_id: o.chatId,
         role: "system",
@@ -336,6 +341,8 @@ export async function runAgentTurn(
   }
   return {
     costUsd: reply.costUsd,
+    /** A browser step ran, so the agent should look at the result and carry on. */
+    acted,
     mentions: mentionedIds(
       clean,
       agents.filter((a) => a.id !== agent.id),

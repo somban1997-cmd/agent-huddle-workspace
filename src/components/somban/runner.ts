@@ -13,6 +13,8 @@ import { ui, type Agent, type Chat, type Meeting } from "./data";
 let epoch = 0;
 const meetingsRunning = new Set<string>();
 const MAX_CHAIN = 8;
+/** Times one agent may keep going on its own after a browser step, per message. */
+const MAX_FOLLOW_UPS = 3;
 
 function refresh(qc: QueryClient, chatId: string) {
   for (const key of [["messages", chatId], ["tasks"], ["activity"], ["meetings"], ["chats"]]) {
@@ -53,11 +55,18 @@ export async function sendToChat(
   const chosen = targets.filter(present);
   const queue = named.length ? named : chosen.length ? chosen : chat.agent_ids.filter(present);
   const mine = epoch;
+  const followUps = new Map<string, number>();
   for (let turn = 0; turn < MAX_CHAIN && queue.length && mine === epoch; turn++) {
     const agentId = queue.shift()!;
     ui.busy(chat.id, members.find((m) => m.id === agentId)?.name ?? "Agent");
     try {
       const r = await agentReply({ data: { chatId: chat.id, agentId } });
+      // After a browser step the same agent looks at the result before anyone else speaks.
+      const used = followUps.get(agentId) ?? 0;
+      if (r.acted && used < MAX_FOLLOW_UPS) {
+        followUps.set(agentId, used + 1);
+        queue.unshift(agentId);
+      }
       // A teammate named with @ speaks next.
       for (const id of r.mentions) if (!queue.includes(id)) queue.push(id);
     } catch {

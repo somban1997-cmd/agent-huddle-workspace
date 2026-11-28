@@ -17,3 +17,6 @@
 - [ ] Actual video-file generation — waiting for the user's choice of video service and an account with access
 
 Not yet tried with real keys: Auto/live AI replies, a full meeting with report, and the Browserbase/Steel browser. Auto/manual settings were saved and read back through the UI as a test user; 19 tests passed.
+- [ ] Agents act for real: open sites by name, no fake "done", slow-gateway handling
+- [ ] Database check: measure usage/load and fix measured bottlenecks
+- [ ] Create a skill (Suraj chose "both"; topic: diagnosing Somban agent replies)

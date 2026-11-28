@@ -45,13 +45,13 @@ export const agentReply = createServerFn({ method: "POST" })
     const { runAgentTurn } = await import("./engine.server");
     try {
       const r = await runAgentTurn(context, data);
-      return { ok: true as const, mentions: r.mentions };
+      return { ok: true as const, mentions: r.mentions, acted: r.acted };
     } catch (e) {
       const error = e instanceof Error ? e.message : "error";
       await context.supabase
         .from("messages")
         .insert({ chat_id: data.chatId, role: "system", content: `⚠️ ${error}` });
-      return { ok: false as const, error, mentions: [] as string[] };
+      return { ok: false as const, error, mentions: [] as string[], acted: false };
     }
   });
 

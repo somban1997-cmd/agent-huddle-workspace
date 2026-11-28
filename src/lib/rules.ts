@@ -119,6 +119,34 @@ export function describeAction(a: AgentAction): string {
   }
 }
 
+const KNOWN_SITES: Record<string, string> = {
+  facebook: "https://www.facebook.com",
+  fb: "https://www.facebook.com",
+  google: "https://www.google.com",
+  gg: "https://www.google.com",
+  youtube: "https://www.youtube.com",
+  yt: "https://www.youtube.com",
+  instagram: "https://www.instagram.com",
+  ig: "https://www.instagram.com",
+  tiktok: "https://www.tiktok.com",
+  telegram: "https://web.telegram.org",
+  gmail: "https://mail.google.com",
+  x: "https://x.com",
+  twitter: "https://x.com",
+  linkedin: "https://www.linkedin.com",
+};
+
+/** Turns what a person or agent typed ("Facebook", "gg", "x.com", "best phones") into an address a browser can open. */
+export function normalizeUrl(input: string): string {
+  const text = input.trim();
+  if (!text) return "about:blank";
+  if (/^(https?:\/\/|about:)/i.test(text)) return text;
+  const site = KNOWN_SITES[text.toLowerCase().replace(/\s+/g, "")];
+  if (site) return site;
+  if (!/\s/.test(text) && /^[^/]+\.[a-z]{2,}(?:[/:?#].*)?$/i.test(text)) return `https://${text}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(text)}`;
+}
+
 export const AI_PROVIDERS = ["claude", "gemini", "openai", "gateway"] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 

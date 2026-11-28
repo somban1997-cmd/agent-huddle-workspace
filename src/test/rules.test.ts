@@ -68,3 +68,19 @@ it("keeps Somban's error and Auto notices out of what agents read", () => {
   expect(isAgentVisible("system", "🌐 Ceo · browser_read\npage text")).toBe(true);
   expect(isAgentVisible("user", "⚠️ help")).toBe(true);
 });
+
+describe("website addresses", () => {
+  it("opens the real site for a typed site name", async () => {
+    const { normalizeUrl } = await import("@/lib/rules");
+    expect(normalizeUrl("Facebook")).toBe("https://www.facebook.com");
+    expect(normalizeUrl("Gg")).toBe("https://www.google.com");
+    expect(normalizeUrl("x.com/home")).toBe("https://x.com/home");
+    expect(normalizeUrl("https://m.facebook.com")).toBe("https://m.facebook.com");
+  });
+  it("searches Google for words that are not an address", async () => {
+    const { normalizeUrl } = await import("@/lib/rules");
+    expect(normalizeUrl("best phones 2026")).toBe(
+      "https://www.google.com/search?q=best%20phones%202026",
+    );
+  });
+});

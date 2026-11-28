@@ -85,4 +85,12 @@ describe("Auto agent models", () => {
     expect(modelLabel("auto")).toBe("Auto");
     expect(modelLabel("claude-opus-5")).toBe("claude-opus-5");
   });
+  it("treats opening or posting on a website as browser work and uses a capable model", () => {
+    expect(detectModelTask("សូមចូលfacebook page")).toBe("browsing");
+    expect(detectModelTask("ចូរweb google")).toBe("browsing");
+    expect(detectModelTask("Write a blog post")).toBe("writing");
+    expect(selectModel({ ...account, task: "Log in to Facebook" }).model).toBe(
+      "anthropic/claude-sonnet-4",
+    );
+  });
 });

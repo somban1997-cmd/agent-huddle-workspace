@@ -53,3 +53,59 @@ it("reads every page of a Claude account's model list", async () => {
     "claude-b",
   ]);
 });
+
+const sse = (parts: string[]) =>
+  new Response(parts.map((p) => `data: ${p}\n\n`).join("") + "data: [DONE]\n\n", {
+    headers: { "content-type": "text/event-stream" },
+  });
+
+it("reads a gateway reply that arrives piece by piece", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        sse([
+          JSON.stringify({ choices: [{ delta: { content: "សួស្តី" } }] }),
+          JSON.stringify({ choices: [{ delta: { content: "!" } }] }),
+        ]),
+      ),
+  );
+  const reply = await callModel(
+    { provider: "gateway", base_url: "https://gateway.test/v1", key: "test-only" },
+    "claude-haiku-5-5",
+    "s",
+    "p",
+  );
+  expect(reply.text).toBe("សួស្តី!");
+  expect(reply.costUsd).toBeGreaterThan(0);
+});
+
+it("tries once more when the gateway connection drops", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError("fetch failed"))
+    .mockResolvedValueOnce(sse([JSON.stringify({ choices: [{ delta: { content: "OK" } }] })]));
+  vi.stubGlobal("fetch", fetchMock);
+  const reply = await callModel(
+    { provider: "gateway", base_url: "https://gateway.test/v1", key: "test-only" },
+    "m",
+    "s",
+    "p",
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(reply.text).toBe("OK");
+});
+
+it("does not retry a quota error and shows it", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "quota" } }), { status: 429 }),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(
+    callModel({ provider: "gateway", base_url: "https://g.test/v1", key: "k" }, "m", "s", "p"),
+  ).rejects.toThrow("429: quota");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});

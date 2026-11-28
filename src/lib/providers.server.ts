@@ -11,28 +11,120 @@ export type ProviderAccount = {
 export type ModelReply = { text: string; costUsd: number };
 
 const TIMEOUT_MS = 120_000;
+/** A streamed reply that goes quiet this long is treated as stuck. Some gateways think silently for a minute or more. */
+const IDLE_MS = 100_000;
+/** Upper bound for one streamed reply, so a turn can never hang forever. */
+const STREAM_MAX_MS = 150_000;
 
-async function request(url: string, init: RequestInit): Promise<any> {
-  let res: Response;
+const hostOf = (url: string) => {
   try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return new URL(url).host;
   } catch {
-    throw new Error("មិនអាចភ្ជាប់ទៅសេវា AI បានទេ។");
+    return "សេវា AI";
   }
+};
+
+function failure(url: string, e: unknown): Error {
+  const name = e instanceof Error ? e.name : "";
+  return name === "TimeoutError" || name === "AbortError"
+    ? new Error(`${hostOf(url)} ឆ្លើយយឺតពេក ហើយមិនទាន់ឆ្លើយទេ។ សូមសាកម្តងទៀត។`)
+    : new Error(`មិនអាចភ្ជាប់ទៅ ${hostOf(url)} បានទេ។ សូមពិនិត្យអ៊ីនធឺណិត ឬ Base URL។`);
+}
+
+async function errorFrom(res: Response): Promise<Error> {
   const body = await res.text();
   let json: any = null;
   try {
     json = JSON.parse(body);
   } catch {
-    // Non-JSON error pages fall through to the status message below.
+    // Non-JSON error pages fall through to the raw text.
   }
-  if (!res.ok) {
-    const detail = json?.error?.message ?? json?.message ?? json?.error ?? body.slice(0, 200);
-    throw new Error(
-      `${res.status}: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`,
-    );
+  const detail = json?.error?.message ?? json?.message ?? json?.error ?? body.slice(0, 200);
+  return new Error(
+    `${res.status}: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`,
+  );
+}
+
+async function request(url: string, init: RequestInit): Promise<any> {
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (e) {
+    throw failure(url, e);
   }
-  return json;
+  if (!res.ok) throw await errorFrom(res);
+  const body = await res.text();
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * OpenAI-compatible chat, streamed so slow gateways keep the connection busy and a stuck one
+ * is noticed after a minute of silence instead of at the end. Plain JSON replies also work.
+ */
+async function streamChat(
+  url: string,
+  headers: Record<string, string>,
+  body: object,
+): Promise<{ text: string; usage: any }> {
+  const ctrl = new AbortController();
+  const total = setTimeout(() => ctrl.abort(), STREAM_MAX_MS);
+  let idle = setTimeout(() => ctrl.abort(), IDLE_MS);
+  const touch = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => ctrl.abort(), IDLE_MS);
+  };
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...body, stream: true, stream_options: { include_usage: true } }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw await errorFrom(res);
+    if (!(res.headers.get("content-type") ?? "").includes("event-stream") || !res.body) {
+      const j = JSON.parse(await res.text());
+      return { text: j.choices?.[0]?.message?.content ?? "", usage: j.usage };
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let text = "";
+    let usage: any = null;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      touch();
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const data = line.trim().replace(/^data:\s*/, "");
+        if (!line.trim().startsWith("data:") || data === "[DONE]") continue;
+        try {
+          const chunk = JSON.parse(data);
+          if (chunk.error) throw new Error(chunk.error.message ?? JSON.stringify(chunk.error));
+          text += chunk.choices?.[0]?.delta?.content ?? "";
+          if (chunk.usage) usage = chunk.usage;
+        } catch (e) {
+          if (e instanceof SyntaxError) continue;
+          throw e;
+        }
+      }
+    }
+    return { text, usage };
+  } catch (e) {
+    if (e instanceof Error && /^\d{3}: /.test(e.message)) throw e;
+    if (e instanceof Error && !["TimeoutError", "AbortError", "TypeError"].includes(e.name))
+      throw e;
+    throw failure(url, e);
+  } finally {
+    clearTimeout(total);
+    clearTimeout(idle);
+  }
 }
 
 /** Gemini accepts either an API key or a Google sign-in token billed to the app's own project. */
@@ -128,25 +220,35 @@ export async function callModel(
       costUsd: estimateCostUsd(model, j.usage?.input_tokens ?? 0, j.usage?.output_tokens ?? 0),
     };
   }
-  const j = await request(`${openAiBase(a)}/chat/completions`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${a.key}` },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: prompt },
-      ],
-    }),
-  });
-  const text = j.choices?.[0]?.message?.content ?? "";
-  const reported = typeof j.usage?.cost === "number" ? j.usage.cost : null;
-  return {
-    text,
-    costUsd:
-      reported ??
-      estimateCostUsd(model, j.usage?.prompt_tokens ?? 0, j.usage?.completion_tokens ?? 0),
+  const url = `${openAiBase(a)}/chat/completions`;
+  const headers = { "content-type": "application/json", authorization: `Bearer ${a.key}` };
+  const body = {
+    model,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: prompt },
+    ],
   };
+  let reply: { text: string; usage: any };
+  try {
+    reply = await streamChat(url, headers, body);
+  } catch (e) {
+    // A dropped connection gets one more try; a slow reply or a provider error (bad key, quota) does not.
+    if (!(e instanceof Error) || !e.message.startsWith("មិនអាចភ្ជាប់")) throw e;
+    reply = await streamChat(url, headers, body);
+  }
+  const { text, usage } = reply;
+  // OpenRouter reports `cost` in USD; xAI-style gateways report `cost_in_usd_ticks` (1e-10 USD).
+  const reported =
+    typeof usage?.cost === "number"
+      ? usage.cost
+      : typeof usage?.cost_in_usd_ticks === "number"
+        ? usage.cost_in_usd_ticks / 1e10
+        : null;
+  // Without reported usage, estimate tokens from length (Khmer text uses more tokens per letter).
+  const inTokens = usage?.prompt_tokens ?? Math.ceil((system.length + prompt.length) / 3);
+  const outTokens = usage?.completion_tokens ?? Math.ceil(text.length / 2);
+  return { text, costUsd: reported ?? estimateCostUsd(model, inTokens, outTokens) };
 }
 
 /** Doubles as the connection test: a bad key fails here. */

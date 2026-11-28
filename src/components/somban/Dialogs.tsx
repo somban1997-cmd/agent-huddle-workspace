@@ -213,7 +213,7 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
               <div className="mb-1 text-muted-foreground">
                 Auto នឹងប្រើ model ខាងក្រោមតាមការងារ ({allModels.length} model ក្នុង account នេះ)
               </div>
-              {(["general", "writing", "coding", "reasoning"] as const).map((t) => (
+              {(["general", "writing", "coding", "reasoning", "browsing"] as const).map((t) => (
                 <div key={t} className="flex justify-between gap-3">
                   <span>{TASK_LABELS[t]}</span>
                   <span className="truncate font-mono">

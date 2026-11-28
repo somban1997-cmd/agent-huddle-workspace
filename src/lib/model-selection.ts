@@ -1,12 +1,13 @@
 import { pickDefaultModel } from "./rules";
 
 export const AUTO_MODEL = "auto";
-export type ModelTask = "general" | "writing" | "coding" | "reasoning" | "video";
+export type ModelTask = "general" | "writing" | "coding" | "reasoning" | "browsing" | "video";
 export const TASK_LABELS: Record<ModelTask, string> = {
   general: "ការងារទូទៅ",
   writing: "សរសេរមាតិកា",
   coding: "សរសេរកូដ",
   reasoning: "វិភាគ និងរៀបចំផែនការ",
+  browsing: "ប្រើ browser និង website",
   video: "បង្កើតវីដេអូ",
 };
 
@@ -27,6 +28,13 @@ function explicitTask(text: string): ModelTask | null {
     )
   )
     return "video";
+  // Opening sites, logging in and posting need a model that reliably writes the action blocks.
+  if (
+    /\b(facebook|instagram|tiktok|youtube|google|gmail|telegram|linkedin|website|web|browser|tab|url|log ?in|sign ?in)\b|https?:\/\/|www\.|ចូល(?!រួម)|បើក|គេហទំព័រ|វេបសាយ|ស្វែងរក|ផុស|ប្រកាស/.test(
+      value,
+    )
+  )
+    return "browsing";
   if (/\b(code|coding|debug|program|typescript|javascript|python|sql)\b|សរសេរកូដ|កែកូដ/.test(value))
     return "coding";
   if (
@@ -59,6 +67,7 @@ const PREFERENCES: Record<Exclude<ModelTask, "video">, RegExp[]> = {
     /deepseek.*r1/i,
     /sonnet/i,
   ],
+  browsing: [/sonnet/i, /gpt-5(?:\.|$)/i, /gemini.*pro/i, /gpt-4\.1/i, /flash/i, /opus/i],
   general: [/flash/i, /haiku/i, /mini/i, /sonnet/i, /gpt-5/i],
 };
 

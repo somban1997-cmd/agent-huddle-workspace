@@ -4,6 +4,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 import { loadAccount } from "./accounts.server";
+import { normalizeUrl } from "./rules";
 
 const BB = "https://api.browserbase.com/v1";
 const STEEL = "https://api.steel.dev/v1";
@@ -254,7 +255,7 @@ export async function openTab(
   owner: { label: string; agentId: string | null },
 ) {
   const ctx = await ensureSession(userId);
-  const target = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+  const target = normalizeUrl(url);
   const r = await withCdp(ctx.wsUrl, (send) => send("Target.createTarget", { url: target }));
   await supabaseAdmin
     .from("browser_tabs")
