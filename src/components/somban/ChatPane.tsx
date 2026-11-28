@@ -1,5 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, Check, Globe, OctagonX, Plus, Users, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUp,
+  Check,
+  Globe,
+  Mic,
+  MicOff,
+  OctagonX,
+  Plus,
+  Users,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -31,6 +42,7 @@ import {
   modelLabel,
 } from "./data";
 import { emergencyStop, sendToChat, writeReport } from "./runner";
+import { appendSpoken, useDictation } from "./useDictation";
 
 const PERMISSION_LABEL: Record<string, string> = {
   advise: "ណែនាំប៉ុណ្ណោះ",
@@ -60,6 +72,11 @@ export function ChatPane({ chatId }: { chatId: string }) {
   const [targets, setTargets] = useState<string[]>([]);
   const end = useRef<HTMLDivElement>(null);
   const working = busy[chatId];
+  const voice = useDictation((phrase) => setText((t) => appendSpoken(t, phrase)));
+  const stopVoice = voice.cancel;
+
+  // Speech belongs to the chat it was started in.
+  useEffect(() => stopVoice, [chatId, stopVoice]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -97,6 +114,7 @@ export function ChatPane({ chatId }: { chatId: string }) {
     const t = text.trim();
     if (!t || !chat) return;
     if (!members.length) return void toast.error("សូមជ្រើស agent យ៉ាងហោចណាស់មួយនៅខាងក្រោម។");
+    voice.cancel();
     setText("");
     void sendToChat(qc, chat, agents, t, live, targets);
   }
@@ -304,6 +322,15 @@ export function ChatPane({ chatId }: { chatId: string }) {
               }
               className="field-sizing-content max-h-40 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-[14px] outline-none placeholder:text-muted-foreground"
             />
+            <button
+              onClick={voice.toggle}
+              aria-label={voice.listening ? "ឈប់ស្តាប់" : "បញ្ចូលសំឡេង"}
+              title={voice.listening ? "ឈប់ស្តាប់" : "បញ្ចូលសំឡេង (ភាសាខ្មែរ)"}
+              aria-pressed={voice.listening}
+              className={`flex size-8 shrink-0 items-center justify-center rounded-full transition-colors ${voice.listening ? "animate-pulse bg-destructive text-destructive-foreground motion-reduce:animate-none" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}
+            >
+              {voice.listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+            </button>
             {working && !live ? (
               <button
                 onClick={() => emergencyStop(qc)}
@@ -322,6 +349,12 @@ export function ChatPane({ chatId }: { chatId: string }) {
               </button>
             )}
           </div>
+
+          {voice.listening && (
+            <p className="mt-1 truncate px-4 text-muted-foreground" aria-live="polite">
+              {voice.interim || "កំពុងស្តាប់… សូមនិយាយ"}
+            </p>
+          )}
 
           {!live && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
