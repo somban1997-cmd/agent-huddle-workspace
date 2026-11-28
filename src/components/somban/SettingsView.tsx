@@ -177,8 +177,12 @@ function ProviderCard({ def }: { def: ProviderDef }) {
   return (
     <div className="rounded-lg border bg-panel">
       <div className="flex h-10 items-center gap-2 px-3">
-        <span className="font-semibold">{PROVIDER_NAMES[def.id]}</span>
-        <span className="truncate text-muted-foreground">{def.hint}</span>
+        <span className="shrink-0 font-semibold whitespace-nowrap">{PROVIDER_NAMES[def.id]}</span>
+        <span
+          className={`min-w-0 flex-1 truncate text-muted-foreground ${def.id === "gemini" ? "max-sm:invisible" : ""}`}
+        >
+          {def.hint}
+        </span>
         {def.id === "gemini" && <GeminiGoogleButton />}
         <button
           onClick={() => setOpen((o) => !o)}

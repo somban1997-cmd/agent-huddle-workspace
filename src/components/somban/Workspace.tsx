@@ -26,8 +26,10 @@ import { ChatPane } from "./ChatPane";
 import { Dialogs } from "./Dialogs";
 import {
   AGENT_COLORS,
+  isAi,
   money,
   ui,
+  useAccounts,
   useActivity,
   useAgents,
   useChats,
@@ -194,7 +196,14 @@ function Rail({
       label={label}
       active={current === view}
       badge={badge}
-      onClick={() => ui.set({ view })}
+      onClick={() =>
+        // On a phone, tapping Chat again leads back to the list, out of any open chat or browser.
+        ui.set(
+          view === "chats" && current === "chats" && window.matchMedia("(max-width: 767px)").matches
+            ? { view, browser: false, panes: [] }
+            : { view },
+        )
+      }
     >
       {icon}
     </RailButton>
@@ -207,6 +216,8 @@ function Sidebar({ hiddenOnMobile }: { hiddenOnMobile: boolean }) {
   const chats = useChats().data ?? [];
   const agents = useAgents().data ?? [];
   const meetings = useMeetings().data ?? [];
+  const accounts = useAccounts();
+  const needsAccount = accounts.isSuccess && !accounts.data.some(isAi);
 
   /** Opens the agent's personal chat, creating it the first time. */
   async function talkTo(a: Agent): Promise<void> {
@@ -232,7 +243,7 @@ function Sidebar({ hiddenOnMobile }: { hiddenOnMobile: boolean }) {
 
   return (
     <aside
-      className={`w-full shrink-0 flex-col border-r bg-panel md:flex md:w-[280px] ${hiddenOnMobile ? "hidden" : "flex"}`}
+      className={`min-w-0 flex-1 flex-col border-r bg-panel md:flex md:w-[280px] md:flex-none ${hiddenOnMobile ? "hidden" : "flex"}`}
     >
       <div className="flex h-[34px] shrink-0 items-center gap-1 border-b pr-1.5 pl-3">
         <span className="font-semibold">Somban</span>
@@ -256,6 +267,19 @@ function Sidebar({ hiddenOnMobile }: { hiddenOnMobile: boolean }) {
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-1.5">
+        {needsAccount && (
+          <div className="px-3 pt-1 pb-2 md:hidden">
+            <button
+              onClick={() => ui.set({ view: "settings" })}
+              className="w-full rounded-md border border-dashed border-primary/60 p-2.5 text-left"
+            >
+              <span className="block font-semibold">ភ្ជាប់ account AI ជាមុន</span>
+              <span className="block text-muted-foreground">
+                Agent ត្រូវការ account យ៉ាងហោចណាស់មួយ ដើម្បីឆ្លើយ។
+              </span>
+            </button>
+          </div>
+        )}
         <div className="label-caps px-3 py-1">Chat</div>
         {chats.length === 0 && (
           <p className="px-3 py-1 text-muted-foreground">មិនទាន់មាន chat ទេ។</p>
@@ -302,7 +326,7 @@ function Sidebar({ hiddenOnMobile }: { hiddenOnMobile: boolean }) {
                 title="លុប"
                 aria-label="លុប chat"
                 onClick={() => removeChat(c.id, title)}
-                className="hidden size-5 items-center justify-center rounded text-muted-foreground hover:text-destructive group-hover:flex"
+                className="flex size-7 items-center justify-center rounded text-muted-foreground hover:text-destructive md:hidden md:size-5 md:group-hover:flex"
               >
                 <Trash2 className="size-3.5" />
               </button>
@@ -342,7 +366,7 @@ function Sidebar({ hiddenOnMobile }: { hiddenOnMobile: boolean }) {
               <button
                 aria-label="កែ agent"
                 onClick={() => ui.set({ dialog: { type: "agent", id: a.id } })}
-                className="hidden size-6 items-center justify-center rounded text-muted-foreground hover:text-foreground group-hover:flex"
+                className="flex size-7 items-center justify-center rounded text-muted-foreground hover:text-foreground md:hidden md:size-6 md:group-hover:flex"
               >
                 <Pencil className="size-3.5" />
               </button>
