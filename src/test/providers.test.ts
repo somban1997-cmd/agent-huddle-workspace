@@ -109,3 +109,23 @@ it("does not retry a quota error and shows it", async () => {
   ).rejects.toThrow("429: quota");
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
+
+it("tries Claude once more when the connection drops", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError("fetch failed"))
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ content: [{ text: "OK" }], usage: { input_tokens: 1, output_tokens: 1 } }),
+      ),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  const reply = await callModel(
+    { provider: "claude", base_url: null, key: "k" },
+    "claude-sonnet-4-6",
+    "s",
+    "p",
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(reply.text).toBe("OK");
+});

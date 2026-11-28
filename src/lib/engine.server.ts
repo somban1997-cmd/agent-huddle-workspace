@@ -508,6 +508,14 @@ export async function resolveApproval(ctx: Ctx, taskId: string, approve: boolean
   if (action && action.tool !== "create_task" && agent) {
     note = await executeAction(ctx, agent, action, where);
     status = "done";
+    // The agent learns what really happened from this line, as with steps it runs itself.
+    if (action.tool.startsWith("browser_") && t.chat_id) {
+      await ctx.supabase.from("messages").insert({
+        chat_id: t.chat_id,
+        role: "system",
+        content: `🌐 ${agent.name} · ${describeAction(action)}\n${note}`,
+      });
+    }
   }
   await ctx.supabase.from("tasks").update({ status }).eq("id", taskId);
   await log(ctx, {

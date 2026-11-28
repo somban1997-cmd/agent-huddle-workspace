@@ -17,7 +17,15 @@ const MAX_CHAIN = 8;
 const MAX_FOLLOW_UPS = 3;
 
 function refresh(qc: QueryClient, chatId: string) {
-  for (const key of [["messages", chatId], ["tasks"], ["activity"], ["meetings"], ["chats"]]) {
+  // "browser" too, so a tab an agent just opened shows at once instead of on the next check.
+  for (const key of [
+    ["messages", chatId],
+    ["tasks"],
+    ["activity"],
+    ["meetings"],
+    ["chats"],
+    ["browser"],
+  ]) {
     qc.invalidateQueries({ queryKey: key });
   }
 }

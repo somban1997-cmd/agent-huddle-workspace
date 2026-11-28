@@ -45,11 +45,13 @@ async function errorFrom(res: Response): Promise<Error> {
   );
 }
 
-async function request(url: string, init: RequestInit): Promise<any> {
+async function request(url: string, init: RequestInit, retried = false): Promise<any> {
   let res: Response;
   try {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (e) {
+    // A dropped connection gets one more try; a timeout does not, so a slow service is not waited on twice.
+    if (!retried && e instanceof TypeError) return request(url, init, true);
     throw failure(url, e);
   }
   if (!res.ok) throw await errorFrom(res);
