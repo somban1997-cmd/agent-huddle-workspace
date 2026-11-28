@@ -5,7 +5,7 @@ import type { Database } from "@/integrations/supabase/types";
 
 import { loadAccount, toProvider } from "./accounts.server";
 import * as browser from "./browser.server";
-import { selectModel, TASK_LABELS, type ModelSelection } from "./model-selection";
+import { AUTO_MODEL, selectModel, TASK_LABELS, type ModelSelection } from "./model-selection";
 import { callModel, listModels } from "./providers.server";
 import {
   decideAction,
@@ -169,10 +169,12 @@ async function modelForAgent(ctx: Ctx, agent: Agent, task: string) {
     ? cached.filter((m): m is string => typeof m === "string")
     : [];
   // Old accounts can discover their catalog without the person having to re-connect.
+  // An agent saved without a model behaves as Auto rather than being unable to answer.
+  const configured = agent.model || AUTO_MODEL;
   const available =
-    agent.model === "auto" && models.length === 0 ? await listModels(provider) : models;
+    configured === AUTO_MODEL && models.length === 0 ? await listModels(provider) : models;
   const selection = selectModel({
-    configured: agent.model,
+    configured,
     provider: account.provider,
     models: available,
     task,
@@ -212,8 +214,10 @@ export async function runAgentTurn(
   const agents = await loadAgents(ctx, [...new Set([...chat.agent_ids, o.agentId])]);
   const agent = agents.find((a) => a.id === o.agentId);
   if (!agent) throw new Error("រកមិនឃើញ agent ទេ។");
-  if (!agent.account_id || !agent.model) {
-    throw new Error(`${agent.name} មិនទាន់មាន account ឬ model ទេ។`);
+  if (!agent.account_id) {
+    throw new Error(
+      `${agent.name} មិនទាន់មាន account AI ទេ។ សូមជ្រើស account ក្នុងការកំណត់ agent។`,
+    );
   }
   const { data: latest } = await ctx.supabase
     .from("messages")
@@ -405,7 +409,7 @@ export async function finishMeeting(ctx: Ctx, meetingId: string, reason: StopRea
     ctx,
     m.roles.map((r) => r.agent_id),
   );
-  const writer = agents.find((a) => a.account_id && a.model);
+  const writer = agents.find((a) => a.account_id);
   let report: Report | { error: string };
   let cost = 0;
   try {

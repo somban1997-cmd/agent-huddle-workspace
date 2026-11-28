@@ -15,6 +15,7 @@ import {
   useAccounts,
   useAgents,
   type Account,
+  modelLabel,
 } from "./data";
 
 type ProviderDef = {
@@ -80,7 +81,7 @@ export function SettingsView({ email }: { email: string }) {
                 <span className="truncate font-mono text-[11px] text-muted-foreground">
                   {PROVIDER_NAMES[accounts.find((x) => x.id === a.account_id)?.provider ?? ""] ??
                     "គ្មាន account"}{" "}
-                  · {a.model || "គ្មាន model"}
+                  · {modelLabel(a.model)}
                 </span>
               </button>
             ))}

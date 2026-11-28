@@ -80,6 +80,9 @@ export const isAi = (a: Account) => a.provider !== "browserbase" && a.provider !
 export const accountModels = (a?: Account | null): string[] =>
   ((a?.extra as { models?: string[] } | null)?.models ?? []) as string[];
 
+/** How an agent's model setting reads in lists: an empty or "auto" setting is Auto. */
+export const modelLabel = (model: string) => (!model || model === "auto" ? "Auto" : model);
+
 export const PROVIDER_NAMES: Record<string, string> = {
   claude: "Claude",
   gemini: "Gemini",

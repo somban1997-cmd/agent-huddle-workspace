@@ -38,6 +38,7 @@ import {
   useUi,
   type Agent,
   type View,
+  modelLabel,
 } from "./data";
 import { driveMeeting, emergencyStop } from "./runner";
 import { SettingsView, applyTheme } from "./SettingsView";
@@ -359,7 +360,9 @@ function Sidebar({ hiddenOnMobile }: { hiddenOnMobile: boolean }) {
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">{a.name}</span>
                   <span className="block truncate text-[11px] text-muted-foreground">
-                    {atWork ? "កំពុងធ្វើការ" : "ទំនេរ"} · {a.model || "គ្មាន model"}
+                    {!a.account_id
+                      ? "មិនទាន់ភ្ជាប់ account AI"
+                      : `${atWork ? "កំពុងធ្វើការ" : "ទំនេរ"} · ${modelLabel(a.model)}`}
                   </span>
                 </span>
               </button>

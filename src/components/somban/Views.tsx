@@ -4,13 +4,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
-import { pickDefaultModel } from "@/lib/rules";
+import { AUTO_MODEL } from "@/lib/model-selection";
 
 import { Approval } from "./ChatPane";
 import {
   AGENT_COLORS,
   PROVIDER_NAMES,
-  accountModels,
   isAi,
   money,
   ui,
@@ -263,7 +262,7 @@ export function Guide() {
         name: STARTER[a.provider]?.[0] ?? PROVIDER_NAMES[a.provider] ?? "Agent",
         color: STARTER[a.provider]?.[1] ?? "blue",
         account_id: a.id,
-        model: pickDefaultModel(a.provider, accountModels(a)),
+        model: AUTO_MODEL,
         instructions: "",
       }));
     if (!rows.length) return ui.set({ dialog: { type: "agent" } });

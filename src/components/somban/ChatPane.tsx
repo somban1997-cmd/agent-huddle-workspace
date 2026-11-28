@@ -28,6 +28,7 @@ import {
   type Meeting,
   type Report,
   type Task,
+  modelLabel,
 } from "./data";
 import { emergencyStop, sendToChat, writeReport } from "./runner";
 
@@ -141,16 +142,18 @@ export function ChatPane({ chatId }: { chatId: string }) {
               className="flex h-7 items-center gap-1.5 rounded-full border bg-sunken pr-1 pl-2.5"
             >
               <span
-                className={`size-2 rounded-full ${atWork ? "animate-pulse bg-primary" : "bg-green"}`}
+                className={`size-2 rounded-full ${atWork ? "animate-pulse bg-primary" : a.account_id ? "bg-green" : "bg-amber"}`}
               />
               <button
                 className="font-semibold hover:underline"
-                title={a.model}
+                title={modelLabel(a.model)}
                 onClick={() => ui.set({ dialog: { type: "agent", id: a.id } })}
               >
                 {a.name}
               </button>
-              <span className="text-muted-foreground">{atWork ? "កំពុងធ្វើការ" : "ទំនេរ"}</span>
+              <span className="text-muted-foreground">
+                {atWork ? "កំពុងធ្វើការ" : a.account_id ? "ទំនេរ" : "មិនទាន់ភ្ជាប់ AI"}
+              </span>
               {!fixed && (
                 <button
                   aria-label={`ដក ${a.name} ចេញ`}
@@ -179,7 +182,7 @@ export function ChatPane({ chatId }: { chatId: string }) {
                     <Avatar name={a.name} color={a.color} size={20} />
                     {a.name}
                     <span className="ml-auto font-mono text-[11px] text-muted-foreground">
-                      {a.model}
+                      {modelLabel(a.model)}
                     </span>
                   </DropdownMenuItem>
                 ))}
@@ -342,7 +345,11 @@ export function ChatPane({ chatId }: { chatId: string }) {
                     key={a.id}
                     onClick={() => pick(a)}
                     aria-pressed={on}
-                    title={inChat ? `${a.name} · ${a.model}` : `បន្ថែម ${a.name} ចូល chat នេះ`}
+                    title={
+                      inChat
+                        ? `${a.name} · ${modelLabel(a.model)}`
+                        : `បន្ថែម ${a.name} ចូល chat នេះ`
+                    }
                     className={`flex h-7 items-center gap-1.5 rounded-full border pr-2.5 pl-1 transition-colors ${on ? "border-primary bg-primary-soft text-foreground" : inChat ? "bg-panel text-muted-foreground hover:text-foreground" : "border-dashed text-muted-foreground hover:bg-accent hover:text-foreground"}`}
                   >
                     <Avatar name={a.name} color={a.color} size={20} />

@@ -79,4 +79,10 @@ describe("Auto agent models", () => {
     expect(autoModelFor("general", "gateway", models)).toBe("claude-haiku-5-5");
     expect(autoModelFor("general", "gateway", [])).toBe("");
   });
+  it("treats an agent saved without a model as Auto", async () => {
+    const { modelLabel } = await import("@/components/somban/data");
+    expect(modelLabel("")).toBe("Auto");
+    expect(modelLabel("auto")).toBe("Auto");
+    expect(modelLabel("claude-opus-5")).toBe("claude-opus-5");
+  });
 });
