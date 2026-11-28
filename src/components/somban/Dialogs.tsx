@@ -81,7 +81,9 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
   const [instructions, setInstructions] = useState(existing?.instructions ?? "");
   const [accountId, setAccountId] = useState(existing?.account_id ?? accounts[0]?.id ?? "");
   const account = accounts.find((a) => a.id === accountId);
-  const models = accountModels(account).filter(isTextModel);
+  const allModels = accountModels(account);
+  const models = allModels.filter(isTextModel);
+  const otherModels = allModels.filter((m) => !isTextModel(m));
   const [model, setModel] = useState(existing?.model || AUTO_MODEL);
   const [custom, setCustom] = useState(false);
   const [loadingModels, setLoadingModels] = useState(false);
@@ -180,6 +182,15 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
               </option>
             ))}
             <option value="custom">វាយឈ្មោះ model ផ្សេង…</option>
+            {otherModels.length > 0 && (
+              <optgroup label="មិនគាំទ្រ chat (រូបភាព សំឡេង វីដេអូ)">
+                {otherModels.map((m) => (
+                  <option key={m} value={m} disabled>
+                    {m}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
           {choice === "custom" && (
             <input
@@ -200,7 +211,7 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
           ) : choice === "auto" ? (
             <div className="mt-1.5 rounded-md border bg-sunken px-2.5 py-1.5">
               <div className="mb-1 text-muted-foreground">
-                Auto នឹងប្រើ model ខាងក្រោមតាមការងារ ({models.length} model ក្នុង account នេះ)
+                Auto នឹងប្រើ model ខាងក្រោមតាមការងារ ({allModels.length} model ក្នុង account នេះ)
               </div>
               {(["general", "writing", "coding", "reasoning"] as const).map((t) => (
                 <div key={t} className="flex justify-between gap-3">
@@ -213,7 +224,7 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
             </div>
           ) : (
             <p className="mt-1.5 text-muted-foreground">
-              Agent នេះប្រើ model នេះជានិច្ច ({models.length} model ក្នុង account នេះ)។
+              Agent នេះប្រើ model នេះជានិច្ច ({allModels.length} model ក្នុង account នេះ)។
             </p>
           )}
         </Field>

@@ -151,22 +151,40 @@ export async function callModel(
 
 /** Doubles as the connection test: a bad key fails here. */
 export async function listModels(a: ProviderAccount): Promise<string[]> {
+  // Providers page their lists; read every page so nothing the account allows is left out.
   if (a.provider === "claude") {
-    const j = await request("https://api.anthropic.com/v1/models?limit=1000", {
-      headers: { "x-api-key": a.key, "anthropic-version": "2023-06-01" },
-    });
-    return (j.data ?? []).map((m: any) => m.id as string);
+    const ids: string[] = [];
+    let after = "";
+    for (let page = 0; page < 20; page++) {
+      const j = await request(
+        `https://api.anthropic.com/v1/models?limit=1000${after ? `&after_id=${encodeURIComponent(after)}` : ""}`,
+        { headers: { "x-api-key": a.key, "anthropic-version": "2023-06-01" } },
+      );
+      ids.push(...(j.data ?? []).map((m: any) => m.id as string));
+      if (!j.has_more || !j.last_id) break;
+      after = j.last_id;
+    }
+    return ids;
   }
   if (a.provider === "gemini") {
-    const j = await request(
-      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
-      {
-        headers: await geminiHeaders(a),
-      },
-    );
-    return (j.models ?? [])
-      .filter((m: any) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
-      .map((m: any) => String(m.name).replace(/^models\//, ""));
+    const headers = await geminiHeaders(a);
+    const ids: string[] = [];
+    let token = "";
+    for (let page = 0; page < 20; page++) {
+      const j = await request(
+        `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`,
+        { headers },
+      );
+      ids.push(
+        ...(j.models ?? [])
+          // Models that cannot generate a reply at all are not usable by an agent.
+          .filter((m: any) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+          .map((m: any) => String(m.name).replace(/^models\//, "")),
+      );
+      if (!j.nextPageToken) break;
+      token = j.nextPageToken;
+    }
+    return ids;
   }
   if (a.provider === "gateway" && /openrouter\.ai/.test(openAiBase(a))) {
     // OpenRouter's model list is public, so check the key itself first.
@@ -176,11 +194,6 @@ export async function listModels(a: ProviderAccount): Promise<string[]> {
     headers: { authorization: `Bearer ${a.key}` },
   });
   const ids: string[] = (j.data ?? []).map((m: any) => m.id as string);
-  // A gateway lists exactly what the key is allowed to use; show all of it.
-  if (a.provider !== "openai") return ids;
-  return ids
-    .filter((id) => /^(gpt|o\d|chatgpt)/.test(id))
-    .filter((id) => !/audio|realtime|image|tts|transcribe|embedding|search|instruct/.test(id))
-    .sort()
-    .reverse();
+  // The list is exactly what the key is allowed to use; show all of it, newest names first.
+  return a.provider === "openai" ? ids.sort().reverse() : ids;
 }

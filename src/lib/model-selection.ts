@@ -12,7 +12,7 @@ export const TASK_LABELS: Record<ModelTask, string> = {
 
 /** Only text-output models supported by the current provider adapters can be dispatched. */
 export function isTextModel(model: string): boolean {
-  return !/embedding|rerank|moderation|whisper|tts|transcrib|realtime|audio|image|imagen|dall-e|sora|veo|video|diffusion|flux|stable-diffusion|instruct/i.test(
+  return !/embedding|rerank|moderation|whisper|tts|transcrib|realtime|audio|image|imagen|dall-e|sora|veo|video|diffusion|flux|stable-diffusion|instruct|search-preview|deep-research|computer-use|babbage|davinci/i.test(
     model,
   );
 }
