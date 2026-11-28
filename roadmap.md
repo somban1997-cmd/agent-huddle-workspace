@@ -23,3 +23,4 @@ Not yet tried with real keys: Auto/live AI replies, a full meeting with report, 
 - [x] Database check: queries under 1 ms on average, 11.5 MB, no bottleneck; browser panel now refreshes right after agent turns
 - [ ] Skill "somban-agent-diagnosis" drafted — waiting for Suraj to confirm saving it
 - [x] Browser on phones: typing box for the page being controlled, zoom in/out, and an agent command box under the browser (checked with a test user; typing into a real cloud page not tried)
+- [x] Agents switch by themselves to another connected AI account when their own fails, with a notice in the chat (tested with stand-in accounts, not real provider outages)

@@ -188,6 +188,7 @@ const KIND: Record<string, string> = {
   follow_through: "ធ្វើតាម",
   meeting_start: "ប្រជុំ",
   emergency_stop: "បញ្ឈប់",
+  account_switched: "ប្ដូរ account",
 };
 
 export function ActivityView() {

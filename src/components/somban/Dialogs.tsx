@@ -163,6 +163,11 @@ function AgentForm({ id, close }: { id?: string | undefined; close: () => void }
               </option>
             ))}
           </select>
+          {accounts.length > 1 && (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              បើ account នេះមិនដើរ Agent នឹងប្ដូរទៅ account AI ផ្សេងដោយខ្លួនឯង។
+            </p>
+          )}
         </Field>
         <Field label="Model">
           <select

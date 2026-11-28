@@ -89,6 +89,41 @@ export function autoModelFor(
 
 export type ModelSelection = { model: string; task: ModelTask; automatic: boolean };
 
+const VIDEO_ERROR =
+  "Somban មិនទាន់អាចបង្កើតឯកសារវីដេអូបានទេ។ អាចសរសេរស្គ្រីប និង storyboard បាន ប៉ុន្តែការបង្កើតវីដេអូត្រូវការសេវាវីដេអូដែលមិនទាន់បានភ្ជាប់។";
+
+/** Work no account can do fails here, before any account is tried. */
+export function assertSupportedTask(task: string, instructions = ""): void {
+  if (detectModelTask(task, instructions) === "video") throw new Error(VIDEO_ERROR);
+}
+
+/** Accounts tried for one reply: the agent's own, then at most two others. */
+export const MAX_ACCOUNT_ATTEMPTS = 3;
+const isBrowserProvider = (provider: string) => provider === "browserbase" || provider === "steel";
+
+/**
+ * The order an agent tries AI accounts in: its own first, then the person's other AI accounts
+ * (ones whose last test failed go last). Browser services are never AI accounts.
+ */
+export function accountOrder(
+  ownId: string | null,
+  accounts: { id: string; provider: string; status?: string | null }[],
+): string[] {
+  const ai = accounts.filter((a) => !isBrowserProvider(a.provider));
+  const rank = (a: (typeof ai)[number]) => (a.id === ownId ? 0 : a.status === "error" ? 2 : 1);
+  return ai
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => rank(x.a) - rank(y.a) || x.i - y.i)
+    .slice(0, MAX_ACCOUNT_ATTEMPTS)
+    .map((x) => x.a.id);
+}
+
+/** On another account the agent's fixed model is kept only when that account lists it; otherwise Auto. */
+export function modelOnAccount(configured: string, own: boolean, catalog: string[]): string {
+  const wanted = configured || AUTO_MODEL;
+  return own || catalog.includes(wanted) ? wanted : AUTO_MODEL;
+}
+
 /** No invented model IDs, cross-account switching, or additional paid routing calls. */
 export function selectModel(input: {
   configured: string;
@@ -98,11 +133,7 @@ export function selectModel(input: {
   instructions?: string;
 }): ModelSelection {
   const task = detectModelTask(input.task, input.instructions);
-  if (task === "video") {
-    throw new Error(
-      "Somban មិនទាន់អាចបង្កើតឯកសារវីដេអូបានទេ។ អាចសរសេរស្គ្រីប និង storyboard បាន ប៉ុន្តែការបង្កើតវីដេអូត្រូវការសេវាវីដេអូដែលមិនទាន់បានភ្ជាប់។",
-    );
-  }
+  if (task === "video") throw new Error(VIDEO_ERROR);
   if (input.configured !== AUTO_MODEL) {
     if (!input.configured || !isTextModel(input.configured)) {
       throw new Error("Model នេះមិនគាំទ្រ chat ទេ។ សូមជ្រើស Auto ឬ model សម្រាប់អត្ថបទ។");

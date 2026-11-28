@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { autoModelFor, detectModelTask, selectModel } from "@/lib/model-selection";
+import {
+  accountOrder,
+  autoModelFor,
+  detectModelTask,
+  modelOnAccount,
+  selectModel,
+} from "@/lib/model-selection";
 
 const account = {
   configured: "auto",
@@ -92,5 +98,33 @@ describe("Auto agent models", () => {
     expect(selectModel({ ...account, task: "Log in to Facebook" }).model).toBe(
       "anthropic/claude-sonnet-4",
     );
+  });
+  it("when an agent's account fails it moves on to the person's other AI accounts", () => {
+    const accounts = [
+      { id: "claude", provider: "claude", status: "ok" },
+      { id: "browser", provider: "browserbase", status: "ok" },
+      { id: "gemini", provider: "gemini", status: "ok" },
+      { id: "gateway", provider: "gateway", status: "ok" },
+    ];
+    expect(accountOrder("claude", accounts)).toEqual(["claude", "gemini", "gateway"]);
+    expect(accountOrder("gemini", accounts)).toEqual(["gemini", "claude", "gateway"]);
+    expect(accountOrder("gateway", accounts)).toEqual(["gateway", "claude", "gemini"]);
+  });
+  it("tries accounts whose last test failed after the working ones, and never a browser service", () => {
+    const accounts = [
+      { id: "claude", provider: "claude", status: "ok" },
+      { id: "gemini", provider: "gemini", status: "error" },
+      { id: "steel", provider: "steel", status: "ok" },
+      { id: "gateway", provider: "gateway", status: "ok" },
+    ];
+    expect(accountOrder("claude", accounts)).toEqual(["claude", "gateway", "gemini"]);
+    expect(accountOrder(null, accounts)).toEqual(["claude", "gateway", "gemini"]);
+    expect(accountOrder("claude", [accounts[2]!])).toEqual([]);
+  });
+  it("uses Auto on another account unless it lists the agent's fixed model", () => {
+    expect(modelOnAccount("claude-opus-5", true, [])).toBe("claude-opus-5");
+    expect(modelOnAccount("claude-opus-5", false, ["gemini-2.5-pro"])).toBe("auto");
+    expect(modelOnAccount("claude-opus-5", false, ["claude-opus-5"])).toBe("claude-opus-5");
+    expect(modelOnAccount("", false, ["gemini-2.5-pro"])).toBe("auto");
   });
 });

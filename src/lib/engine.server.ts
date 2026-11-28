@@ -5,7 +5,15 @@ import type { Database } from "@/integrations/supabase/types";
 
 import { loadAccount, toProvider } from "./accounts.server";
 import * as browser from "./browser.server";
-import { AUTO_MODEL, selectModel, TASK_LABELS, type ModelSelection } from "./model-selection";
+import {
+  accountOrder,
+  assertSupportedTask,
+  AUTO_MODEL,
+  modelOnAccount,
+  selectModel,
+  TASK_LABELS,
+  type ModelSelection,
+} from "./model-selection";
 import { callModel, listModels } from "./providers.server";
 import {
   decideAction,
@@ -162,36 +170,83 @@ async function loadAgents(ctx: Ctx, ids: string[]): Promise<Agent[]> {
   return (data ?? []) as Agent[];
 }
 
-async function modelForAgent(ctx: Ctx, agent: Agent, task: string) {
-  if (!agent.account_id) throw new Error(`${agent.name} មិនទាន់មាន account ទេ។`);
-  const { account, key } = await loadAccount(ctx.userId, agent.account_id);
-  const provider = toProvider(account, key);
-  const cached = account.extra["models"];
-  const models = Array.isArray(cached)
-    ? cached.filter((m): m is string => typeof m === "string")
-    : [];
-  // Old accounts can discover their catalog without the person having to re-connect.
-  // An agent saved without a model behaves as Auto rather than being unable to answer.
-  const configured = agent.model || AUTO_MODEL;
-  const available =
-    configured === AUTO_MODEL && models.length === 0 ? await listModels(provider) : models;
-  const selection = selectModel({
-    configured,
-    provider: account.provider,
-    models: available,
-    task,
-    instructions: agent.instructions,
-  });
-  return { provider, selection };
+type Switch = { from: string; to: string; reason: string };
+
+/**
+ * Gets one reply for an agent. Its own account is tried first; when that fails (bad key, quota,
+ * no answer) the person's other AI accounts are tried in turn, so the agent keeps working.
+ */
+async function askModel(ctx: Ctx, agent: Agent, task: string, system: string, prompt: string) {
+  assertSupportedTask(task, agent.instructions);
+  const { data } = await ctx.supabase
+    .from("ai_accounts")
+    .select("id,provider,label,status")
+    .order("created_at");
+  const accounts = data ?? [];
+  const order = accountOrder(agent.account_id, accounts);
+  if (!order.length) {
+    throw new Error(`${agent.name} មិនទាន់មាន account AI ទេ។ សូមភ្ជាប់ account ក្នុង Settings។`);
+  }
+  const labelOf = (id: string) => {
+    const a = accounts.find((x) => x.id === id);
+    return a?.label || a?.provider || "account";
+  };
+  let failed: { label: string; reason: string } | null = null;
+  for (const id of order) {
+    try {
+      const { account, key } = await loadAccount(ctx.userId, id);
+      const provider = toProvider(account, key);
+      const cached = account.extra["models"];
+      const models = Array.isArray(cached)
+        ? cached.filter((m): m is string => typeof m === "string")
+        : [];
+      // An agent saved without a model behaves as Auto rather than being unable to answer.
+      const configured = modelOnAccount(agent.model, id === agent.account_id, models);
+      // Old accounts can discover their catalog without the person having to re-connect.
+      const available =
+        configured === AUTO_MODEL && models.length === 0 ? await listModels(provider) : models;
+      const selection = selectModel({
+        configured,
+        provider: account.provider,
+        models: available,
+        task,
+        instructions: agent.instructions,
+      });
+      const reply = await callModel(provider, selection.model, system, prompt);
+      const switched: Switch | null = failed
+        ? { from: failed.label, to: labelOf(id), reason: failed.reason }
+        : null;
+      return { reply, selection, switched };
+    } catch (e) {
+      failed ??= { label: labelOf(id), reason: e instanceof Error ? e.message : "error" };
+    }
+  }
+  const others = order.length - 1;
+  throw new Error(
+    others > 0
+      ? `${failed?.label}: ${failed?.reason} (បានសាក account ផ្សេង ${others} ទៀត តែមិនដើរដែរ)`
+      : (failed?.reason ?? "error"),
+  );
 }
 
 async function recordSelection(
   ctx: Ctx,
   agent: Agent,
   selection: ModelSelection,
+  switched: Switch | null,
   chatId: string,
   meetingId?: string,
 ) {
+  if (switched) {
+    const summary = `🔁 ${agent.name} · ${switched.from} មិនដើរ → ប្ដូរទៅ ${switched.to} · ${selection.model}`;
+    await ctx.supabase.from("messages").insert({
+      chat_id: chatId,
+      role: "system",
+      content: `${summary}\n${switched.reason.slice(0, 200)}`,
+    });
+    await log(ctx, { kind: "account_switched", summary, agent, chatId, meetingId });
+    return;
+  }
   if (!selection.automatic) return;
   const summary = `${agent.name} · Auto → ${selection.model} · ${TASK_LABELS[selection.task]}`;
   await ctx.supabase.from("messages").insert({ chat_id: chatId, role: "system", content: summary });
@@ -216,11 +271,6 @@ export async function runAgentTurn(
   const agents = await loadAgents(ctx, [...new Set([...chat.agent_ids, o.agentId])]);
   const agent = agents.find((a) => a.id === o.agentId);
   if (!agent) throw new Error("រកមិនឃើញ agent ទេ។");
-  if (!agent.account_id) {
-    throw new Error(
-      `${agent.name} មិនទាន់មាន account AI ទេ។ សូមជ្រើស account ក្នុងការកំណត់ agent។`,
-    );
-  }
   const { data: latest } = await ctx.supabase
     .from("messages")
     .select("content")
@@ -229,11 +279,6 @@ export async function runAgentTurn(
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  const { provider, selection } = await modelForAgent(
-    ctx,
-    agent,
-    latest?.content ?? o.meeting?.topic ?? "",
-  );
   const permission = o.meeting?.permission ?? CHAT_PERMISSION;
   const roleOf = (id: string) => o.meeting?.roles.find((r) => r.agent_id === id)?.role;
   const system = systemPrompt({
@@ -250,9 +295,15 @@ export async function runAgentTurn(
     },
   });
   const prompt = `Conversation so far:\n\n${(await transcript(ctx, o.chatId)) || "(empty)"}\n\nNow write your next message as ${agent.name}.`;
-  const reply = await callModel(provider, selection.model, system, prompt);
+  const { reply, selection, switched } = await askModel(
+    ctx,
+    agent,
+    latest?.content ?? o.meeting?.topic ?? "",
+    system,
+    prompt,
+  );
   const { clean, actions } = parseActions(reply.text);
-  await recordSelection(ctx, agent, selection, o.chatId, o.meeting?.id);
+  await recordSelection(ctx, agent, selection, switched, o.chatId, o.meeting?.id);
 
   await ctx.supabase.from("messages").insert({
     chat_id: o.chatId,
@@ -416,23 +467,23 @@ export async function finishMeeting(ctx: Ctx, meetingId: string, reason: StopRea
     ctx,
     m.roles.map((r) => r.agent_id),
   );
-  const writer = agents.find((a) => a.account_id);
+  const writer = agents.find((a) => a.account_id) ?? agents[0];
   let report: Report | { error: string };
   let cost = 0;
   try {
-    if (!writer?.account_id) throw new Error("គ្មាន agent ណាអាចសរសេរ report បានទេ។");
-    const { provider, selection } = await modelForAgent(
+    if (!writer) throw new Error("គ្មាន agent ណាអាចសរសេរ report បានទេ។");
+    const {
+      reply: r,
+      selection,
+      switched,
+    } = await askModel(
       ctx,
       writer,
       "Write a meeting report and analysis",
-    );
-    const r = await callModel(
-      provider,
-      selection.model,
       'You write meeting reports. Answer with one JSON object only, no prose and no code fence, shaped as {"summary": string, "causes": string[], "solutions": [{"title": string, "detail": string, "owner": string}], "risks": string[], "takeaways": string[]}. Give 3 to 5 numbered-quality solutions, most important first; "owner" is the participant best placed to do it. Write in the language of the meeting.',
       `Meeting topic: ${m.topic}\nParticipants: ${m.roles.map((x) => `${agents.find((a) => a.id === x.agent_id)?.name} (${x.role})`).join(", ")}\n\nTranscript:\n\n${await transcript(ctx, m.chat_id)}`,
     );
-    await recordSelection(ctx, writer, selection, m.chat_id, m.id);
+    await recordSelection(ctx, writer, selection, switched, m.chat_id, m.id);
     cost = r.costUsd;
     const json = r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1);
     const p = JSON.parse(json) as Partial<Report>;
